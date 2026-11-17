@@ -145,7 +145,7 @@ func (l *GTFLoader) parseGTF(reader io.Reader, filterChrom string) (map[string]*
 				Start:              feat.start,
 				End:                feat.end,
 				Strand:             parseStrand(feat.strand),
-				Biotype:            feat.attributes["transcript_type"],
+				Biotype:            ensemblBiotype(feat.attributes["transcript_type"]),
 				IsCanonicalMSK:     isEnsemblCanonical, // default to GTF tag, overridden by biomart
 				IsCanonicalEnsembl: isEnsemblCanonical,
 			}
@@ -389,6 +389,20 @@ func stripVersion(id string) string {
 		return id[:idx]
 	}
 	return id
+}
+
+// ensemblBiotype spells a GENCODE v19 transcript_type the way the Ensembl
+// release we are compared against spells it.
+//
+// Of the 37 biotypes in the v19 GTF only one was respelled afterwards:
+// 3prime_overlapping_ncrna became 3prime_overlapping_ncRNA. Passing the GTF
+// value through unchanged left 100 transcripts reporting a biotype no current
+// Ensembl release uses.
+func ensemblBiotype(biotype string) string {
+	if biotype == "3prime_overlapping_ncrna" {
+		return "3prime_overlapping_ncRNA"
+	}
+	return biotype
 }
 
 // normalizeChrom normalizes chromosome names by removing "chr" prefix.
