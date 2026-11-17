@@ -695,9 +695,19 @@ func FormatGenomicHGVS(v *vcf.Variant) string {
 // codon the variant touches, so a two-base change straddling a boundary
 // reports both -- VR/VC, not R/C -- and a change that leaves a part-codon
 // behind reports what VEP reports there, K/X. The named protein change knows
-// only the one residue it renames, so it serves only where there are no
-// codons to read.
+// only the one residue it renames, so it serves only where there are codons
+// that cannot be read as a pair.
+//
+// Where there are no codons at all there are no residues either. VEP reports
+// the two fields together or reports neither: over 22,293 transcript
+// consequences drawn from the cohort the oracle never writes one without the
+// other. So a span that destroys a splice site, which withdraws the codons
+// because the reading frame is no longer something the annotation predicts,
+// takes the residues with it.
 func vepAminoAcids(ann *annotate.Annotation) string {
+	if ann.CodonChange == "" {
+		return ""
+	}
 	if aa := aminoAcidsFromCodons(ann.CodonChange); aa != "" {
 		return collapseUnchangedAminoAcid(aa)
 	}

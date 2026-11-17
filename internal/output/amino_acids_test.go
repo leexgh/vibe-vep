@@ -64,10 +64,18 @@ func TestAminoAcidsPreferTheCodons(t *testing.T) {
 		t.Errorf("vepAminoAcids = %q, want \"VR/VC\"", got)
 	}
 
-	// With no codons to read -- an intronic or non-coding change -- the
-	// named change is all there is.
-	ann = &annotate.Annotation{AminoAcidChange: "R168C"}
-	if got := vepAminoAcids(ann); got != "R/C" {
-		t.Errorf("vepAminoAcids = %q, want \"R/C\"", got)
+	// With no codons there are no residues either. VEP reports the two
+	// fields together or reports neither: over 22,293 transcript
+	// consequences drawn from the cohort vep111.genomenexus.org never wrote
+	// one without the other, and on the 100 cohort variants where we did it
+	// disagreed 349 times out of 349.
+	//
+	// TP53 17:7576926 GC>AT is one of them: a two-base change on the splice
+	// acceptor, where clearCodonsForSpliceSite withdraws the codons and the
+	// oracle reports no amino_acids at all. We named A/I from the protein
+	// change that the codons no longer support.
+	ann = &annotate.Annotation{AminoAcidChange: "A159I"}
+	if got := vepAminoAcids(ann); got != "" {
+		t.Errorf("vepAminoAcids with no codons = %q, want \"\"", got)
 	}
 }
