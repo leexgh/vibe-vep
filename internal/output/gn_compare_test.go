@@ -1,6 +1,7 @@
 package output
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/inodb/vibe-vep/internal/annotate"
@@ -232,4 +233,38 @@ func TestMatchVEPTranscript(t *testing.T) {
 
 	got = matchVEPTranscript("ENST00000999", anns)
 	assert.Nil(t, got)
+}
+
+// A span that crossed the edge of the coding sequence reports a protein range
+// on the wire only where the terms name something happening to the protein.
+// The position stays on the struct either way, because genome-nexus builds
+// the summary's p.X27_splice out of it.
+func TestProteinRangeReachesTheWireOnlyWhereTheProteinIsNamed(t *testing.T) {
+	// ENST00000371953 10:89653780-89653781del removes one coding base at the
+	// acceptor and VEP reports no position: splice_acceptor_variant alone
+	// names nothing about the protein.
+	spliceOnly := GNTranscriptConsequence{
+		TranscriptID:     "ENST00000371953",
+		ConsequenceTerms: []string{"splice_acceptor_variant"},
+		HGVSc:            "ENST00000371953.3:c.80-1_80del",
+		ProteinStart:     27,
+		ProteinEnd:       27,
+	}
+	encoded, err := json.Marshal(spliceOnly)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "protein_start")
+	assert.NotContains(t, string(encoded), "protein_end")
+	assert.Equal(t, int64(27), spliceOnly.ProteinStart, "the struct keeps it for the summary")
+
+	// Testing coding_sequence_variant alone was measured and is not enough:
+	// a span crossing the start codon into the 5'UTR names start_lost and
+	// still gets a position. That omission cost 810 cells over the cohort.
+	//
+	// The surviving end is what this rule decides; which end the name leaves
+	// nameable is the older rule above it, and c.80-1 is intronic either way.
+	startLost := spliceOnly
+	startLost.ConsequenceTerms = []string{"start_lost", "5_prime_UTR_variant"}
+	encoded, err = json.Marshal(startLost)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), `"protein_end":27`)
 }

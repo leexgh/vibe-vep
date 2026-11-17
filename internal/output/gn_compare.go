@@ -368,7 +368,55 @@ func (tc GNTranscriptConsequence) MarshalJSON() ([]byte, error) {
 			w.ProteinStart, w.ProteinEnd = 0, 0
 		}
 	}
+
+	// A span that crossed the edge of the coding sequence is reported only
+	// where the terms name something happening to the protein. VEP gives
+	// ENST00000371953 10:89653780-89653781del -- splice_acceptor_variant
+	// alone, one coding base removed -- no position, while naming "?-392"
+	// for the span beside it whose terms carry coding_sequence_variant. The
+	// two are the same shape in coordinates; only the terms tell them apart.
+	//
+	// The position stays on the struct: genome-nexus builds p.X27_splice for
+	// the summary out of it, and both sides agree on that. Only the wire
+	// copy is cleared.
+	if tc.Codons == "" && !(startCoding && endCoding) && !namesAProteinChange(tc.ConsequenceTerms) {
+		w.ProteinStart, w.ProteinEnd = 0, 0
+	}
 	return json.Marshal(w)
+}
+
+// proteinNamingTerms are the consequence terms that say the protein itself
+// was touched, as opposed to a splice site, an intron or a UTR beside it.
+//
+// Testing for coding_sequence_variant alone was measured and is not enough:
+// a span crossing the start or stop codon into a UTR names start_lost or
+// stop_lost instead and still gets a position from VEP. Over the cohort that
+// one omission cost 810 cells -- 272 start_lost,5_prime_UTR_variant and 239
+// stop_lost,3_prime_UTR_variant among them.
+var proteinNamingTerms = map[string]bool{
+	annotate.ConsequenceCodingSequenceVariant:   true,
+	annotate.ConsequenceFrameshiftVariant:       true,
+	annotate.ConsequenceIncompleteTerminalCodon: true,
+	annotate.ConsequenceInframeDeletion:         true,
+	annotate.ConsequenceInframeInsertion:        true,
+	annotate.ConsequenceMissenseVariant:         true,
+	annotate.ConsequenceProteinAltering:         true,
+	annotate.ConsequenceStartLost:               true,
+	annotate.ConsequenceStartRetained:           true,
+	annotate.ConsequenceStopGained:              true,
+	annotate.ConsequenceStopLost:                true,
+	annotate.ConsequenceStopRetained:            true,
+	annotate.ConsequenceSynonymousVariant:       true,
+}
+
+// namesAProteinChange reports whether any term names a change to the protein.
+func namesAProteinChange(terms []string) bool {
+	for _, term := range terms {
+		if proteinNamingTerms[term] {
+			return true
+		}
+	}
+	return false
 }
 
 // hgvscRange picks the one or two coordinates out of an HGVS c. or n. name,
