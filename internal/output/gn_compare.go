@@ -281,8 +281,12 @@ type GNTranscriptConsequence struct {
 	// reach the wire: the summary builds a protein change out of them even
 	// for a splice variant, which is the one place a position is known
 	// without codons to translate. MarshalJSON decides what is reported.
-	ProteinStart        int64    `json:"protein_start,omitempty"`
-	ProteinEnd          int64    `json:"protein_end,omitempty"`
+	ProteinStart int64 `json:"protein_start,omitempty"`
+	ProteinEnd   int64 `json:"protein_end,omitempty"`
+	// SpanCrossesCDSEdge never reaches the wire. It says the range above
+	// was read off the genomic span rather than the HGVS name, so the
+	// rules below leave it alone.
+	SpanCrossesCDSEdge  bool     `json:"-"`
 	HGVSp               string   `json:"hgvsp,omitempty"`
 	HGVSc               string   `json:"hgvsc,omitempty"`
 	HGVSg               string   `json:"hgvsg,omitempty"`
@@ -317,12 +321,20 @@ func (tc GNTranscriptConsequence) MarshalJSON() ([]byte, error) {
 	// terminal codon, can leave the annotator without a protein position at
 	// all. The HGVS name says which end is coding and where it sits, so the
 	// residue comes from there.
+	// Where the annotator worked the range out from the genomic span it is
+	// better informed than anything the name can say, because the name is
+	// 3'-shifted: ENST00000294261 11:64137759-64137817del starts on the
+	// splice acceptor and still writes c.1119_1177del, whose two ends both
+	// read as coding. The rules below would call that an ordinary coding
+	// change and drop a position VEP reports as "?-392".
+	spanDerived := tc.SpanCrossesCDSEdge
+
 	startCoding, endCoding := codingEndsOfHGVSc(tc.HGVSc)
 	first, last := codonsOfHGVSc(tc.HGVSc, tc.HGVSOffset)
-	if startCoding && w.ProteinStart == 0 {
+	if startCoding && w.ProteinStart == 0 && !spanDerived {
 		w.ProteinStart = first
 	}
-	if endCoding && w.ProteinEnd == 0 {
+	if endCoding && w.ProteinEnd == 0 && !spanDerived {
 		w.ProteinEnd = last
 	}
 
@@ -332,7 +344,7 @@ func (tc GNTranscriptConsequence) MarshalJSON() ([]byte, error) {
 	// transcript, which is the one case that reaches here nameable and
 	// unnamed: TP53 ENST00000604348 17:7578478-7578491del is protein
 	// position 140 to VEP, with no c. name to derive it from.
-	if tc.Codons == "" && tc.HGVSc != "" {
+	if tc.Codons == "" && tc.HGVSc != "" && !spanDerived {
 		switch {
 		case !startCoding && !endCoding:
 			// Wholly outside the coding sequence: no residue to name.

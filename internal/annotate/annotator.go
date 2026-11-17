@@ -120,6 +120,7 @@ func (a *Annotator) Annotate(v *vcf.Variant) ([]*Annotation, error) {
 		relabelStopLostWhenItShiftsClear(v, t, result)
 		addStartRetainedWhenTheStartReforms(v, t, result)
 		nameStartLostSpan(t, result)
+		nameProteinSpanWhereTheChangeEntersTheCoding(v, t, result)
 
 		consequence := withTranscriptModifier(result.Consequence, t)
 
@@ -153,6 +154,7 @@ func (a *Annotator) Annotate(v *vcf.Variant) ([]*Annotation, error) {
 			HGVSOffset:         signedHGVSOffset(result.HGVSOffset, t),
 			ProteinStart:       result.ProteinStart,
 			ProteinEnd:         result.ProteinEnd,
+			SpanCrossesCDSEdge: result.SpanCrossesCDSEdge,
 			ProteinLength:      t.ProteinLength,
 			PeptideMD5:         peptideMD5(t.CDSSequence),
 		}

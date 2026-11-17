@@ -166,6 +166,7 @@ func MarshalGNAnnotation(input string, v *vcf.Variant, anns []*annotate.Annotati
 			Codons:              ann.CodonChange,
 			ProteinStart:        pStart,
 			ProteinEnd:          pEnd,
+			SpanCrossesCDSEdge:  ann.SpanCrossesCDSEdge,
 			HGVSp:               prefixProtein(ann.ProteinID, ann.ProteinIDVersion, ann.HGVSp),
 			HGVSc:               prefixTranscript(ann.TranscriptID, ann.HGVSc),
 			HGVSg:               hgvsg,

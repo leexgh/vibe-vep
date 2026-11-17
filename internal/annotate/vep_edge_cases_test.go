@@ -683,3 +683,61 @@ func TestNoStartLostWithoutAStartCodon(t *testing.T) {
 	v = &vcf.Variant{Chrom: "1", Pos: 1000, Ref: "AT", Alt: "A"}
 	assert.Contains(t, PredictConsequence(v, withMet).Consequence, ConsequenceStartLost)
 }
+
+// A span crossing the edge of the coding sequence gets its protein range from
+// where it crosses, not from the HGVS name. The name is 3'-shifted and can
+// read as wholly coding for a span that begins on a splice site --
+// ENST00000294261 11:64137759-64137817del writes c.1119_1177del -- so the
+// genomic span is the only thing that knows which end is inside.
+//
+// createTruncatedCDSTranscript is coding from 1000 to 1010 and again from
+// 2000 to 2008, so CDS 1-11 sit in the first exon and CDS 12-20 in the
+// second, with an intron between.
+func TestProteinSpanIsNamedWhereTheChangeEntersTheCoding(t *testing.T) {
+	tr := createTruncatedCDSTranscript()
+
+	// Reaching in from the intron: only where it lands can be named, and VEP
+	// reports that as the end alone -- the "?-392" form.
+	t.Run("enters from the intron", func(t *testing.T) {
+		v := &vcf.Variant{Chrom: "1", Pos: 1997, Ref: "NNNNNN", Alt: "N"}
+		r := &ConsequenceResult{}
+		nameProteinSpanWhereTheChangeEntersTheCoding(v, tr, r)
+		// 2002 is CDS 14, which is codon 5.
+		assert.Equal(t, int64(0), r.ProteinStart, "no start: the span began outside the CDS")
+		assert.Equal(t, int64(5), r.ProteinEnd)
+		assert.True(t, r.SpanCrossesCDSEdge)
+	})
+
+	// Leaving 3'-ward: the range stops where the change left the coding
+	// sequence, so both ends name the residue it entered at.
+	t.Run("leaves into the intron", func(t *testing.T) {
+		v := &vcf.Variant{Chrom: "1", Pos: 1008, Ref: "NNNNNN", Alt: "N"}
+		r := &ConsequenceResult{}
+		nameProteinSpanWhereTheChangeEntersTheCoding(v, tr, r)
+		// 1008 is CDS 9, which is codon 3.
+		assert.Equal(t, int64(3), r.ProteinStart)
+		assert.Equal(t, int64(3), r.ProteinEnd)
+	})
+
+	// Touching no coding base names no residue, and nothing is marked, so
+	// the HGVS-derived rules downstream keep their say.
+	t.Run("stays in the intron", func(t *testing.T) {
+		v := &vcf.Variant{Chrom: "1", Pos: 1500, Ref: "NNNNN", Alt: "N"}
+		r := &ConsequenceResult{ProteinStart: 7, ProteinEnd: 7}
+		nameProteinSpanWhereTheChangeEntersTheCoding(v, tr, r)
+		assert.Equal(t, int64(7), r.ProteinStart, "left alone")
+		assert.False(t, r.SpanCrossesCDSEdge)
+	})
+
+	// An ordinary coding change crosses no edge and keeps whatever the
+	// prediction gave it. Without this the rule would overwrite every
+	// missense call in the cohort.
+	t.Run("stays in the coding sequence", func(t *testing.T) {
+		v := &vcf.Variant{Chrom: "1", Pos: 1002, Ref: "NNN", Alt: "N"}
+		r := &ConsequenceResult{ProteinStart: 2, ProteinEnd: 2}
+		nameProteinSpanWhereTheChangeEntersTheCoding(v, tr, r)
+		assert.Equal(t, int64(2), r.ProteinStart)
+		assert.Equal(t, int64(2), r.ProteinEnd)
+		assert.False(t, r.SpanCrossesCDSEdge)
+	})
+}

@@ -49,6 +49,12 @@ type ConsequenceResult struct {
 	SuppressHGVSp bool
 	ProteinStart  int64
 	ProteinEnd    int64
+	// SpanCrossesCDSEdge marks a range worked out from where the
+	// genomic span crosses the edge of the coding sequence, rather than from
+	// the HGVS name. The name is 3'-shifted and can read as wholly coding
+	// for a span that begins on a splice site, so the two disagree and this
+	// one is the better informed.
+	SpanCrossesCDSEdge bool
 	// HGVSOffset is how far the variant was 3'-shifted to reach its HGVS
 	// representation, in bases. VEP reports this as hgvs_offset and omits it
 	// when zero; genome-nexus surfaces it as the MAF HGVS_Offset column.
@@ -1782,6 +1788,49 @@ func runOffProteinSpan(v *vcf.Variant, t *cache.Transcript) (start, end int64) {
 		return 0, end
 	}
 	return 0, 0
+}
+
+// nameProteinSpanWhereTheChangeEntersTheCoding gives a protein position to a
+// span that crosses the edge of the coding sequence.
+//
+// VEP names the residue at which the change reaches the CDS and extends the
+// range only while it stays inside. A span entering from an intron or the
+// 5'UTR is written "?-392" -- no start, end intact -- and one leaving
+// 3'-ward keeps the single residue it entered at rather than running on to
+// the last coding base it covers.
+//
+// Of 607 transcript consequences where vep111.genomenexus.org reports a
+// range and we report none, 332 have start equal to end, 267 are the
+// lopsided form and only 8 are a true range -- whole-exon deletions. So the
+// two shapes runOffProteinSpan already builds cover 599 of the 607, and the
+// gap was never the arithmetic: it was that the span had to run off the end
+// of the transcript to reach it. A splice site or a UTR edge is the same
+// boundary seen from inside.
+//
+// Both endpoints inside the CDS is an ordinary coding change, which keeps
+// whatever the prediction gave it; a span touching no coding base has no
+// residue to name and keeps nothing.
+func nameProteinSpanWhereTheChangeEntersTheCoding(v *vcf.Variant, t *cache.Transcript, result *ConsequenceResult) {
+	if !t.IsProteinCoding() {
+		return
+	}
+	first, last := v.Pos, v.Pos+int64(len(v.Ref))-1
+	if last < first {
+		last = first
+	}
+	if t.IsReverseStrand() {
+		first, last = last, first
+	}
+	if GenomicToCDS(first, t) >= 1 && GenomicToCDS(last, t) >= 1 {
+		return
+	}
+	start, end := runOffProteinSpan(v, t)
+	if start == 0 && end == 0 {
+		return
+	}
+	result.ProteinStart, result.ProteinEnd = start, end
+	result.ProteinPosition = start
+	result.SpanCrossesCDSEdge = true
 }
 
 // spanRunsOffAnUnbufferedEnd reports whether a variant reaches past an end of
