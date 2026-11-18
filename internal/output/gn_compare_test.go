@@ -268,3 +268,26 @@ func TestProteinRangeReachesTheWireOnlyWhereTheProteinIsNamed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(encoded), `"protein_end":27`)
 }
+
+// p.X987_splice is genome-nexus's own notation. VEP reports no hgvsp for a
+// splice variant at all -- there is no protein change to name -- and
+// genome-nexus builds the splice form for its summary out of the coding
+// position instead, which is why dropping it from the wire leaves the
+// summary alone.
+func TestSpliceNotationDoesNotReachTheWire(t *testing.T) {
+	tc := GNTranscriptConsequence{
+		TranscriptID:     "ENST00000599857",
+		ConsequenceTerms: []string{"splice_acceptor_variant"},
+		HGVSc:            "ENST00000599857.1:c.2959-1del",
+		HGVSp:            "ENSP00000473052.1:p.X987_splice",
+	}
+	encoded, err := json.Marshal(tc)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "hgvsp")
+
+	// A real protein name on the same shape of record still goes out.
+	tc.HGVSp = "ENSP00000473052.1:p.Gly987Ser"
+	encoded, err = json.Marshal(tc)
+	require.NoError(t, err)
+	assert.Contains(t, string(encoded), "p.Gly987Ser")
+}

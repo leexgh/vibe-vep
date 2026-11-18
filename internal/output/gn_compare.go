@@ -382,6 +382,19 @@ func (tc GNTranscriptConsequence) MarshalJSON() ([]byte, error) {
 	if tc.Codons == "" && !(startCoding && endCoding) && !namesAProteinChange(tc.ConsequenceTerms) {
 		w.ProteinStart, w.ProteinEnd = 0, 0
 	}
+
+	// p.X987_splice is genome-nexus's own notation, not VEP's. VEP reports
+	// no hgvsp at all for a splice variant -- there is no protein change to
+	// name -- and genome-nexus builds the splice form for its summary
+	// instead, out of the coding position. gnResolveHgvsp already declines
+	// to pass one through for a Splice_Site, and gnResolveHgvspShort builds
+	// its own, so the summary is unaffected by dropping it here.
+	//
+	// 222 of the 250 transcript consequences carrying an hgvsp the oracle
+	// does not are this one shape.
+	if strings.HasSuffix(w.HGVSp, "_splice") {
+		w.HGVSp = ""
+	}
 	return json.Marshal(w)
 }
 
