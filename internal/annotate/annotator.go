@@ -121,6 +121,7 @@ func (a *Annotator) Annotate(v *vcf.Variant) ([]*Annotation, error) {
 		addStartRetainedWhenTheStartReforms(v, t, result)
 		nameStartLostSpan(t, result)
 		nameProteinSpanWhereTheChangeEntersTheCoding(v, t, result)
+		nameDeletionThroughTheStop(t, result)
 
 		consequence := withTranscriptModifier(result.Consequence, t)
 
