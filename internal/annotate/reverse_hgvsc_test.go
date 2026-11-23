@@ -150,7 +150,7 @@ func TestForwardAndInverseAgree(t *testing.T) {
 			if pos > 119 && pos < 200 {
 				continue // intronic; covered by the explicit cases above
 			}
-			written := genomicToHGVScPos(pos, tx)
+			written := genomicToHGVScPos(pos, tx, true)
 			if written == "" {
 				continue
 			}
@@ -183,7 +183,7 @@ func TestForwardWritesPositionsForTheTestTranscript(t *testing.T) {
 			if pos > 119 && pos < 200 {
 				continue
 			}
-			if genomicToHGVScPos(pos, tx) != "" {
+			if genomicToHGVScPos(pos, tx, true) != "" {
 				written++
 			}
 		}

@@ -104,8 +104,8 @@ func intronicInsertionDup(v *vcf.Variant, t *cache.Transcript, insertedSeq strin
 	}
 
 	dupStart := after - int64(n-1)*step
-	startStr := genomicToHGVScPos(dupStart, t)
-	endStr := genomicToHGVScPos(after, t)
+	startStr := genomicToHGVScPos(dupStart, t, false)
+	endStr := genomicToHGVScPos(after, t, false)
 	if startStr == "" || endStr == "" {
 		return "", false
 	}

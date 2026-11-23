@@ -138,14 +138,14 @@ func TestFormatHGVSc_UpstreamDownstream(t *testing.T) {
 func TestGenomicToHGVScPos_CDS(t *testing.T) {
 	transcript := createForwardTranscript()
 
-	pos := genomicToHGVScPos(1005, transcript)
+	pos := genomicToHGVScPos(1005, transcript, true)
 	assert.Equal(t, "6", pos)
 }
 
 func TestGenomicToHGVScPos_FivePrimeUTR(t *testing.T) {
 	transcript := createForwardTranscript()
 
-	pos := genomicToHGVScPos(998, transcript)
+	pos := genomicToHGVScPos(998, transcript, true)
 	assert.Equal(t, "-2", pos)
 }
 
