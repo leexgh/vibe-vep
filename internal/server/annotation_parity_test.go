@@ -55,7 +55,15 @@ func TestAnnotationFieldParity(t *testing.T) {
 	t.Logf("%d variants, batches of %d, oracle=%s vibe=%s",
 		len(variants), batchSize, oracleBase, vibeBase)
 
-	report := newParityReport()
+	// The register says which differences were decided on rather than
+	// discovered. Without it the headline buries the number that matters.
+	divergences, err := LoadDivergences(envOr("PARITY_DIVERGENCES", "testdata/divergences.tsv"))
+	if err != nil {
+		t.Fatalf("divergence register: %v", err)
+	}
+	t.Logf("divergence register: %d sanctioned", len(divergences))
+
+	report := newParityReport(divergences)
 	if path := envOr("PARITY_DUMP", ""); path != "" {
 		f, err := os.Create(path)
 		if err != nil {
@@ -116,16 +124,25 @@ type parityReport struct {
 	byField  map[string]int
 	examples map[string]string
 
+	// deliberate counts the differing fields that the divergence register
+	// sanctions, so the headline can separate the departures we chose from
+	// the ones nobody has explained. See testdata/divergences.tsv.
+	divergences  Divergences
+	deliberate   int
+	byDivergence map[string]int
+
 	// dump, when set, receives every differing field rather than only the
 	// first example of each. Categorising a group of twenty thousand needs
 	// all of them; the summary needs one.
 	dump io.Writer
 }
 
-func newParityReport() *parityReport {
+func newParityReport(divergences Divergences) *parityReport {
 	return &parityReport{
-		byField:  map[string]int{},
-		examples: map[string]string{},
+		byField:      map[string]int{},
+		examples:     map[string]string{},
+		divergences:  divergences,
+		byDivergence: map[string]int{},
 	}
 }
 
@@ -230,6 +247,10 @@ func (r *parityReport) compareField(prefix, key string, want, got any, present b
 	}
 	if !sameValue(want, got) {
 		r.differingFields++
+		if d, ok := r.divergences.Match(path, renderFull(want), renderFull(got)); ok {
+			r.deliberate++
+			r.byDivergence[d.ID]++
+		}
 		r.note(path,
 			fmt.Sprintf("%s  oracle=%v  ours=%v", where, render(want), render(got)),
 			fmt.Sprintf("%s  oracle=%v  ours=%v", where, renderFull(want), renderFull(got)))
@@ -258,6 +279,21 @@ func (r *parityReport) summary() string {
 		r.oracleTranscripts, r.ourTranscripts, r.missingTranscripts, r.extraTranscripts)
 	fmt.Fprintf(&b, "  fields compared       %d, differing %d (%.4f%%)\n",
 		r.comparedFields, r.differingFields, percent(r.differingFields, r.comparedFields))
+	if len(r.divergences) > 0 {
+		unexplained := r.differingFields - r.deliberate
+		fmt.Fprintf(&b, "    deliberate          %d (%.4f%%)\n",
+			r.deliberate, percent(r.deliberate, r.comparedFields))
+		fmt.Fprintf(&b, "    unexplained         %d (%.4f%%)  <- the number to drive down\n",
+			unexplained, percent(unexplained, r.comparedFields))
+		for _, d := range r.divergences {
+			got := r.byDivergence[d.ID]
+			drift := ""
+			if d.Expected > 0 && got != d.Expected {
+				drift = fmt.Sprintf("  (register: %d over the full cohort)", d.Expected)
+			}
+			fmt.Fprintf(&b, "      %-16s %7d%s\n", d.ID, got, drift)
+		}
+	}
 	fmt.Fprintf(&b, "\n%s", rankPaths(r.byField))
 	return b.String()
 }
