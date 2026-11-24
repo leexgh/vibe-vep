@@ -60,7 +60,7 @@ func FormatHGVSc(v *vcf.Variant, t *cache.Transcript, result *ConsequenceResult,
 	if !v.IsIndel() {
 		// No change (ref==alt): HGVS uses "=" notation
 		if v.Ref == v.Alt {
-			startPosStr := genomicToHGVScPos(v.Pos, t, true)
+			startPosStr := genomicToHGVScPos(v.Pos, t, len(v.Ref) == 1)
 			if startPosStr == "" {
 				return ""
 			}
@@ -72,7 +72,13 @@ func FormatHGVSc(v *vcf.Variant, t *cache.Transcript, result *ConsequenceResult,
 			ref = ReverseComplement(ref)
 			alt = ReverseComplement(alt)
 		}
-		startPosStr := genomicToHGVScPos(v.Pos, t, true)
+		// Only the single-base substitution is written in VEP's padded
+		// numbering. The multi-base forms below -- delins and inv -- are
+		// named like every other edit, which the first pass at reportedCDS
+		// got wrong by treating the whole non-indel branch as one: 635
+		// delins cells and 18 inv cells carried the padding VEP leaves off,
+		// ENST00000581790 c.187_188delinsTA against our c.189_190delinsTA.
+		startPosStr := genomicToHGVScPos(v.Pos, t, len(v.Ref) == 1)
 		if startPosStr == "" {
 			return ""
 		}
@@ -82,7 +88,7 @@ func FormatHGVSc(v *vcf.Variant, t *cache.Transcript, result *ConsequenceResult,
 		}
 		// MNV: multi-nucleotide changes must use delins per HGVS
 		// (substitution is defined as exactly one nucleotide replaced by one)
-		endPosStr := genomicToHGVScPos(v.Pos+int64(len(v.Ref))-1, t, true)
+		endPosStr := genomicToHGVScPos(v.Pos+int64(len(v.Ref))-1, t, false)
 		if t.IsReverseStrand() {
 			startPosStr, endPosStr = endPosStr, startPosStr
 		}
