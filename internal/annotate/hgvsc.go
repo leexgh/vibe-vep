@@ -25,14 +25,30 @@ func FormatHGVSc(v *vcf.Variant, t *cache.Transcript, result *ConsequenceResult,
 		return ""
 	}
 
-	// A variant whose first base lies outside the transcript has no c.
-	// coordinate to start from, and VEP emits no HGVSc for one: RAD51C
-	// 17:56769924 deletes 91 bases ending inside exon 1 and VEP leaves the
-	// field empty while still reporting coding_sequence_variant,
-	// 5_prime_UTR_variant. Extrapolating a coordinate from the nearest exon,
-	// as genomicToHGVScPos will happily do, invents a position the transcript
-	// does not have.
-	if !t.Contains(v.Pos) {
+	// VEP describes a variant at the transcript level only while the WHOLE
+	// span is inside the transcript. RAD51C 17:56769924 deletes 91 bases
+	// ending inside exon 1 and VEP leaves the field empty while still
+	// reporting coding_sequence_variant, 5_prime_UTR_variant. Extrapolating a
+	// coordinate from the nearest exon, as genomicToHGVScPos will happily do,
+	// invents a position the transcript does not have.
+	//
+	// Testing only the first base left the other end free to run off: 736
+	// cells carried a name VEP does not give, among them
+	// ENST00000433400 c.14-110_39+319del and ENST00000574684 n.1-684_15del.
+	// Over 2,671 sampled consequences the rule is exact in both directions --
+	// 1,854 spans inside the transcript are named, and all 817 that reach
+	// past an end are not, with VEP dropping cdna, cds, codons and hgvsp
+	// along with the name and keeping only hgvsg and the terms.
+	// An insertion carries no reference bases at all -- ToVariant turns the
+	// MAF "-" into an empty string -- so its span is the one position it
+	// sits at. Taking Pos+len(Ref)-1 for one reads a base before it and
+	// withdrew the name from every insertion at a transcript's first base:
+	// ENST00000504915 starts at 5:112157646 and c.4dup is inserted there.
+	last := v.Pos
+	if len(v.Ref) > 0 {
+		last = v.Pos + int64(len(v.Ref)) - 1
+	}
+	if !t.Contains(v.Pos) || !t.Contains(last) {
 		return ""
 	}
 
