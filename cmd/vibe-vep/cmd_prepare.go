@@ -58,7 +58,13 @@ index so subsequent annotate/compare runs start instantly.`,
 			dbPath := genomicIndexPath(cacheDir)
 			bs := genomicIndexSources(cacheDir, asm)
 
-			if !genomicindex.Ready(dbPath, bs) {
+			switch {
+			case !needGenomicIndex(asm):
+				logger.Info("no genomic annotation sources enabled, skipping the genomic index",
+					zap.String("enable one with", "vibe-vep config set annotations.clinvar true"))
+			case genomicindex.Ready(dbPath, bs):
+				logger.Info("genomic index already up to date")
+			default:
 				logger.Info("building genomic index...")
 				start := time.Now()
 				if err := genomicindex.Build(dbPath, bs, func(msg string, args ...any) {
@@ -67,8 +73,6 @@ index so subsequent annotate/compare runs start instantly.`,
 					return fmt.Errorf("build genomic index: %w", err)
 				}
 				logger.Info("built genomic index", zap.Duration("elapsed", time.Since(start)))
-			} else {
-				logger.Info("genomic index already up to date")
 			}
 
 			// Build the Ensembl transcript index, if its file was fetched.

@@ -20,12 +20,17 @@ vibe-vep download --assembly GRCh37
 vibe-vep prepare  --assembly GRCh37
 ```
 
-`download` fetches about 1 GB into `~/.vibe-vep/grch37/raw/` — the GENCODE
+`download` fetches 961 MB into `~/.vibe-vep/grch37/raw/` — the GENCODE
 annotation and transcript sequences, the genome reference, the canonical
 transcript overrides, PFAM, PTM, hotspots, reVUE, UniProt and the Ensembl
-tables. `prepare` turns them into the on-disk caches and takes a few minutes;
-`annotate` would build them on first use anyway, so running it explicitly just
-moves the wait somewhere predictable.
+tables. `prepare` turns them into the on-disk caches, which takes about 90
+seconds and brings the installed total to 2.3 GB. `annotate` would build them
+on first use anyway, so running `prepare` just moves the wait somewhere
+predictable.
+
+An interrupted download resumes where it stopped, so running the command
+again after a dropped connection picks up the partial file rather than
+starting over.
 
 Set `VIBE_VEP_DATA_DIR` to put the data somewhere other than `~/.vibe-vep`.
 `--skip-genome` omits the 805 MB genome reference, at the cost of hgvsg being

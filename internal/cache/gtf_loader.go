@@ -72,12 +72,34 @@ func (l *GTFLoader) loadGTF(c *Cache, filterChrom string) error {
 		return err
 	}
 
-	// Add transcripts to cache
+	addInGenomicOrder(c, transcripts)
+	return nil
+}
+
+// addInGenomicOrder adds transcripts to the cache in genomic order. parseGTF
+// returns a map, and ranging over one gives a different order in every
+// process: that order reaches the interval tree, and from there the order of
+// all_effects and the tie-break between equally ranked transcripts. Frozen
+// into the transcript cache at prepare time, it made two installs built from
+// the same GTF answer differently -- which is how this was found.
+func addInGenomicOrder(c *Cache, transcripts map[string]*Transcript) {
+	ordered := make([]*Transcript, 0, len(transcripts))
 	for _, t := range transcripts {
+		ordered = append(ordered, t)
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		a, b := ordered[i], ordered[j]
+		if a.Start != b.Start {
+			return a.Start < b.Start
+		}
+		if a.End != b.End {
+			return a.End < b.End
+		}
+		return a.ID < b.ID
+	})
+	for _, t := range ordered {
 		c.AddTranscript(t)
 	}
-
-	return nil
 }
 
 // gtfFeature represents a parsed GTF line.

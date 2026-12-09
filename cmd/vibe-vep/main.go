@@ -388,10 +388,7 @@ func buildSources(logger *zap.Logger, cacheDir, assembly string) []annotate.Anno
 	}
 
 	// Unified genomic index (AlphaMissense + ClinVar + SIGNAL + gnomAD + dbSNP)
-	needGenomic := viper.GetBool("annotations.alphamissense") || viper.GetBool("annotations.clinvar") ||
-		(viper.GetBool("annotations.signal") && isGRCh37(assembly)) || viper.GetBool("annotations.gnomad") ||
-		viper.GetBool("annotations.dbsnp")
-	if needGenomic {
+	if needGenomicIndex(assembly) {
 		gs, err := loadGenomicIndex(logger, cacheDir, assembly)
 		if err != nil {
 			logger.Warn("could not load genomic index (try: vibe-vep prepare --assembly "+assembly+")",
@@ -550,6 +547,18 @@ func gnomadVersionForAssembly(assembly string) string {
 // genomicIndexPath returns the path to the unified SQLite genomic index.
 func genomicIndexPath(cacheDir string) string {
 	return filepath.Join(cacheDir, "genomic_annotations.sqlite")
+}
+
+// needGenomicIndex reports whether any of the sources that live in the
+// genomic index is switched on. All of them are optional and off by default,
+// so an install with none of them wants no index at all -- which is not the
+// same as an index that could not be built, and must not be reported as one.
+func needGenomicIndex(assembly string) bool {
+	return viper.GetBool("annotations.alphamissense") ||
+		viper.GetBool("annotations.clinvar") ||
+		(viper.GetBool("annotations.signal") && isGRCh37(assembly)) ||
+		viper.GetBool("annotations.gnomad") ||
+		viper.GetBool("annotations.dbsnp")
 }
 
 // loadGenomicIndex opens (or builds) the unified genomic annotation index.
