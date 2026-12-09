@@ -147,6 +147,10 @@ func spanSpliceTerms(v *vcf.Variant, t *cache.Transcript) []string {
 	if spanEnd < v.Pos {
 		spanEnd = v.Pos
 	}
+	// Where one stretch replaces another, VEP measures what the change does
+	// to a splice site over the bases that actually differ, not over the
+	// whole replaced span. See vepDifferingRegions.
+	regions := vepDifferingRegions(v.Ref, v.Alt)
 	var terms []string
 	for pos := v.Pos; pos <= spanEnd; pos++ {
 		if !t.Contains(pos) {
@@ -169,6 +173,9 @@ func spanSpliceTerms(v *vcf.Variant, t *cache.Transcript) []string {
 			continue
 		}
 		if t.FindExon(pos) == nil {
+			if !positionDiffers(pos-v.Pos, regions) {
+				continue
+			}
 			if off, ok := intronOffset(pos, t); ok {
 				terms = append(terms, spliceTermsForOffset(off)...)
 			}
@@ -190,7 +197,75 @@ func spanSpliceTerms(v *vcf.Variant, t *cache.Transcript) []string {
 			terms = append(terms, nonCodingExonTerm(t))
 		}
 	}
+	// A replacement longer than what it replaces has differing bases past
+	// the end of the reference span, and VEP reads its intron effects there
+	// too. Nothing exonic is read there: the coding terms come from the
+	// replaced span alone.
+	for _, r := range regions {
+		for off := r[0]; off <= r[1]; off++ {
+			pos := v.Pos + off
+			if pos <= spanEnd || !t.Contains(pos) || t.FindExon(pos) != nil {
+				continue
+			}
+			if intronOff, ok := intronOffset(pos, t); ok {
+				terms = append(terms, spliceTermsForOffset(intronOff)...)
+			}
+		}
+	}
 	return terms
+}
+
+// vepDifferingRegions returns the stretches of a change VEP works its intron
+// effects out from, as offsets from the first replaced base.
+//
+// VEP compares the two alleles base by base and keeps only the runs where
+// they differ (VariationFeatureOverlapAllele::_get_differing_regions), then
+// asks whether those runs -- not the whole replaced span -- reach a splice
+// site. X:53253908 replaces 21 bases with 11 and the span covers the fifth
+// base of the intron, but that base is one of the ten the two alleles share,
+// so VEP reports splice_donor_region_variant where the span alone would say
+// splice_donor_5th_base_variant.
+//
+// The rule applies only where both alleles are longer than one base, which
+// is VEP's own condition: everything else is measured over the whole span,
+// and nil says so.
+func vepDifferingRegions(ref, alt string) [][2]int64 {
+	if len(ref) < 2 || len(alt) < 2 {
+		return nil
+	}
+	// Perl pads the shorter allele with zero bytes before the comparison, so
+	// every base past the end of one of them counts as differing.
+	longest := len(ref)
+	if len(alt) > longest {
+		longest = len(alt)
+	}
+	var regions [][2]int64
+	for i := 0; i < longest; i++ {
+		if i < len(ref) && i < len(alt) && ref[i] == alt[i] {
+			continue
+		}
+		if n := len(regions); n > 0 && regions[n-1][1] == int64(i)-1 {
+			regions[n-1][1] = int64(i)
+			continue
+		}
+		regions = append(regions, [2]int64{int64(i), int64(i)})
+	}
+	return regions
+}
+
+// positionDiffers reports whether an offset from the first replaced base
+// falls in one of the differing stretches. A nil list means the rule does
+// not apply and every position counts.
+func positionDiffers(offset int64, regions [][2]int64) bool {
+	if regions == nil {
+		return true
+	}
+	for _, r := range regions {
+		if offset >= r[0] && offset <= r[1] {
+			return true
+		}
+	}
+	return false
 }
 
 // insertionIsWithinTheExon reports whether both bases an insertion sits
