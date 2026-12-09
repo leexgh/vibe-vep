@@ -81,7 +81,16 @@ func PredictConsequence(v *vcf.Variant, t *cache.Transcript) *ConsequenceResult 
 	if spanLast < v.Pos {
 		spanLast = v.Pos
 	}
-	if !t.Contains(v.Pos) && !t.Contains(spanLast) && !(v.Pos < t.Start && spanLast > t.End) {
+	// An insertion covers no base of its own: it sits between v.Pos and the
+	// base after it, and VEP counts it as touching the transcript only while
+	// both of those are inside. EPHB1 ENST00000474732 ends at 3:134670604,
+	// and VEP calls an insertion there downstream_gene_variant where we
+	// named it c.449+5dup and gave it a protein position.
+	inside := t.Contains(v.Pos) || t.Contains(spanLast) || (v.Pos < t.Start && spanLast > t.End)
+	if len(v.Ref) == 0 {
+		inside = t.Contains(v.Pos) && t.Contains(v.Pos+1)
+	}
+	if !inside {
 		// Check upstream/downstream
 		if v.Pos < t.Start {
 			if t.IsForwardStrand() {
