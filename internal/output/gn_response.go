@@ -49,6 +49,21 @@ type GNMarshalOptions struct {
 	// so it comes from the biomart HGNC table instead.
 	HGNCIDs func(symbol string) string
 
+	// HGNCIDForGene gives a gene's HGNC identifier by symbol, but only where
+	// HGNC records that symbol against this very gene. It is the fallback
+	// for a gene the Ensembl release has no HGNC cross-reference for.
+	HGNCIDForGene func(symbol, geneID string) string
+
+	// EnsemblGene gives the symbol and HGNC identifier the Ensembl release
+	// records for a gene, and whether it has the gene at all. VEP reports
+	// those two from the release its cache was built from rather than from
+	// HGNC, and the two drift: HGNC renamed ENSG00000255920 from CCND2-AS2
+	// to CCND2-AS1 after release 111 was cut, and has no entry at all for
+	// the GRCh37 copy of SNORA4 that a symbol lookup finds under another
+	// gene. Where the release knows a gene it decides both fields, empty
+	// HGNC identifier included.
+	EnsemblGene func(geneID string) (symbol, hgncID string, known bool)
+
 	// EntrezGeneIDs gives a gene's NCBI identifier by approved symbol, for
 	// the genes whose symbol the annotation's own copy was joined on before
 	// it was retired.
@@ -613,6 +628,11 @@ func splitAminoAcids(aa string) (ref, alt string) {
 // HGNC symbol the transcript is recorded under over whatever the GENCODE
 // release called it.
 func geneSymbol(opt GNMarshalOptions, ann *annotate.Annotation) string {
+	if opt.EnsemblGene != nil {
+		if symbol, _, known := opt.EnsemblGene(ann.GeneID); known && symbol != "" {
+			return symbol
+		}
+	}
 	if opt.GeneSymbols != nil {
 		if symbol := opt.GeneSymbols(ann.TranscriptID, ann.GeneName); symbol != "" {
 			return symbol
@@ -625,6 +645,23 @@ func geneSymbol(opt GNMarshalOptions, ann *annotate.Annotation) string {
 // supplies it on some assemblies; where it does not, the biomart HGNC table
 // does, looked up by the gene's approved symbol.
 func hgncID(opt GNMarshalOptions, ann *annotate.Annotation) string {
+	if opt.EnsemblGene != nil {
+		if _, id, known := opt.EnsemblGene(ann.GeneID); known {
+			if id != "" {
+				return id
+			}
+			// The release has the gene but no HGNC cross-reference for it,
+			// which is where genome-nexus falls back to the HGNC table.
+			// Only a row HGNC itself points at this gene counts: KMT2B is
+			// recorded against ENSG00000272333 and is reported, while
+			// SNORA4 is recorded against ENSG00000263776 and so says
+			// nothing about the GRCh37 copy at ENSG00000202434.
+			if opt.HGNCIDForGene != nil {
+				return opt.HGNCIDForGene(geneSymbol(opt, ann), ann.GeneID)
+			}
+			return ""
+		}
+	}
 	if ann.HGNCId != "" {
 		return strings.TrimPrefix(ann.HGNCId, "HGNC:")
 	}

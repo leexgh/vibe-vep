@@ -355,6 +355,17 @@ func (s *Server) parseGNMarshalOptions(r *http.Request) output.GNMarshalOptions 
 			meta, _ := s.GeneMetadata(symbol)
 			return meta.HGNCID
 		},
+		EnsemblGene: s.EnsemblGene,
+		HGNCIDForGene: func(symbol, geneID string) string {
+			meta, ok := s.GeneMetadata(symbol)
+			if !ok || meta.HGNCID == "" {
+				return ""
+			}
+			if !sameEnsemblGene(meta.EnsemblGeneID, geneID) {
+				return ""
+			}
+			return meta.HGNCID
+		},
 		EntrezGeneIDs: func(symbol string) string {
 			meta, _ := s.GeneMetadata(symbol)
 			return meta.EntrezGeneID
@@ -495,4 +506,19 @@ func (s *Server) ptmLookup(r *http.Request) func(string) []output.GNPtmEntry {
 		}
 		return entries
 	}
+}
+
+// sameEnsemblGene compares two Ensembl gene identifiers, ignoring the
+// version suffix one of them may carry.
+func sameEnsemblGene(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if i := strings.IndexByte(a, '.'); i >= 0 {
+		a = a[:i]
+	}
+	if i := strings.IndexByte(b, '.'); i >= 0 {
+		b = b[:i]
+	}
+	return a == b
 }

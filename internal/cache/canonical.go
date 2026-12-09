@@ -386,11 +386,19 @@ type GeneMetadata struct {
 	// carries one too, but joined on the symbol GENCODE uses, which misses
 	// wherever that symbol has since been retired.
 	EntrezGeneID string
+
+	// EnsemblGeneID is the gene HGNC itself points at. It is what tells a
+	// symbol that happens to match from a symbol that names this very gene:
+	// HGNC records SNORA4 against ENSG00000263776, so its identifier does
+	// not belong to the GRCh37 copy at ENSG00000202434 that carries the same
+	// symbol.
+	EnsemblGeneID string
 }
 
 const (
-	biomartHGNCIDCol   = 14 // hgnc_id
-	biomartSynonymsCol = 21 // synonyms
+	biomartHGNCIDCol    = 14 // hgnc_id
+	biomartSynonymsCol  = 21 // synonyms
+	biomartEnsemblIDCol = 1  // ensembl_canonical_gene
 )
 
 // LoadGeneMetadata reads the biomart HGNC table, keyed by approved symbol.
@@ -444,6 +452,7 @@ func parseGeneMetadata(reader io.Reader) (map[string]GeneMetadata, error) {
 			Synonyms:        splitNameList(fields[biomartSynonymsCol]),
 			PreviousSymbols: splitNameList(fields[biomartPrevSymbolsCol]),
 			EntrezGeneID:    entrez,
+			EnsemblGeneID:   strings.TrimSpace(fields[biomartEnsemblIDCol]),
 		}
 	}
 	if err := scanner.Err(); err != nil {

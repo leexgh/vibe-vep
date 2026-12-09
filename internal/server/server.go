@@ -11,6 +11,7 @@ import (
 
 	"github.com/inodb/vibe-vep/internal/annotate"
 	"github.com/inodb/vibe-vep/internal/cache"
+	"github.com/inodb/vibe-vep/internal/datasource/ensemblgenes"
 	"github.com/inodb/vibe-vep/internal/datasource/ensembltranscript"
 	"github.com/inodb/vibe-vep/internal/datasource/genomeref"
 	"github.com/inodb/vibe-vep/internal/datasource/hotspots"
@@ -75,6 +76,28 @@ type Server struct {
 	// revue holds the published protein effects that replace the predicted
 	// one for variants whose real effect the sequence does not show.
 	revue *revue.Store
+
+	// ensemblGenes holds the gene table of the Ensembl release the
+	// annotation set was built from, which is where VEP takes the gene
+	// symbol and HGNC identifier it reports from.
+	ensemblGenes *ensemblgenes.Store
+}
+
+// SetEnsemblGenes records the release's own gene table.
+func (s *Server) SetEnsemblGenes(store *ensemblgenes.Store) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ensemblGenes = store
+}
+
+// EnsemblGene reports the symbol and HGNC identifier the release records for
+// a gene, and whether it has the gene at all.
+func (s *Server) EnsemblGene(geneID string) (symbol, hgncID string, known bool) {
+	s.mu.RLock()
+	store := s.ensemblGenes
+	s.mu.RUnlock()
+	gene, ok := store.Lookup(geneID)
+	return gene.Symbol, gene.HGNCID, ok
 }
 
 // New creates a new Server.

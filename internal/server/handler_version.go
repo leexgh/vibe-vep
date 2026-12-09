@@ -86,6 +86,16 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 			URL:         "https://www.oncokb.org/",
 		})
 	}
+	if s.ensemblGenes != nil {
+		sources = append(sources, sourceInfo{
+			ID:          "ensembl_genes",
+			Name:        "Ensembl gene table",
+			Version:     "ensembl_gene_xref.txt",
+			Type:        "mirrored",
+			Description: "The gene symbol and HGNC identifier the Ensembl release records, which is what VEP reports.",
+			URL:         "https://ftp.ensembl.org/pub/grch37/release-111/mysql/",
+		})
+	}
 	if s.revue != nil {
 		sources = append(sources, sourceInfo{
 			ID:          "revue",

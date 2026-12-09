@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/inodb/vibe-vep/internal/datasource/ensemblgenes"
 	"io"
 	"net/http"
 	"os"
@@ -292,6 +293,42 @@ func runDownload(logger *zap.Logger, assembly, outputDir string, gtfOnly bool) e
 		}
 	}
 
+	// Download the gene table of the Ensembl release the VEP cache was built
+	// from. VEP reports gene_symbol and hgnc_id from there, not from HGNC,
+	// and the two drift as HGNC renames genes. The three core tables are
+	// reduced here to one small file and the originals are kept, as every
+	// other raw source is.
+	{
+		geneURL, xrefURL, dbURL := getEnsemblCoreURLs(assembly)
+		fmt.Printf("\nDownloading Ensembl gene table...\n")
+		geneFile := filepath.Join(rawDir, "gene.txt.gz")
+		xrefFile := filepath.Join(rawDir, "xref.txt.gz")
+		dbFile := filepath.Join(rawDir, "external_db.txt.gz")
+		ok := true
+		for url, dest := range map[string]string{geneURL: geneFile, xrefURL: xrefFile, dbURL: dbFile} {
+			sum, err := downloadFile(url, dest)
+			if err != nil {
+				logger.Warn("could not download Ensembl core table",
+					zap.String("url", url), zap.Error(err))
+				ok = false
+				continue
+			}
+			addChecksum(dest, sum)
+		}
+		if ok {
+			out := filepath.Join(rawDir, EnsemblGeneXrefFileName)
+			n, err := ensemblgenes.Reduce(geneFile, xrefFile, dbFile, out)
+			if err != nil {
+				logger.Warn("could not build the Ensembl gene table", zap.Error(err))
+			} else {
+				fmt.Printf("  wrote %s (%d genes)\n", EnsemblGeneXrefFileName, n)
+				if sum, err := checksumFile(out); err == nil {
+					addChecksum(out, sum)
+				}
+			}
+		}
+	}
+
 	// Download PTM data (same file for both assemblies, protein-level data).
 	{
 		ptmURL := getPtmURL()
@@ -546,6 +583,7 @@ const (
 	RevueFileName              = "VUEs.json"
 	HotspotsFileName           = "hotspots_v2_and_3d.txt"
 	EnsemblTranscriptsFileName = "ensembl_biomart_transcripts.json.gz"
+	EnsemblGeneXrefFileName    = "ensembl_gene_xref.txt"
 	EnsemblTranscriptDBName    = "ensembl_transcripts.sqlite"
 	MutationAssessorDBName     = "mutation_assessor.sqlite"
 )
@@ -735,6 +773,17 @@ func getPfamURLs(assembly string) (pfamAURL, biomartURL string) {
 		biomartURL = base + "/grch38_ensembl95/input/ensembl_biomart_pfam.txt"
 	}
 	return
+}
+
+// getEnsemblCoreURLs returns the three core tables a release's gene table is
+// built from. The GRCh37 copies live under the assembly's own path on the
+// Ensembl FTP site and are frozen per release, as the VEP cache is.
+func getEnsemblCoreURLs(assembly string) (geneURL, xrefURL, externalDBURL string) {
+	base := "https://ftp.ensembl.org/pub/grch37/release-111/mysql/homo_sapiens_core_111_37"
+	if strings.ToUpper(assembly) != "GRCH37" {
+		base = "https://ftp.ensembl.org/pub/release-111/mysql/homo_sapiens_core_111_38"
+	}
+	return base + "/gene.txt.gz", base + "/xref.txt.gz", base + "/external_db.txt.gz"
 }
 
 // FindGENCODEFiles looks for GENCODE files in the default location.

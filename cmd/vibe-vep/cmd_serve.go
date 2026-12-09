@@ -16,6 +16,7 @@ import (
 
 	"github.com/inodb/vibe-vep/internal/annotate"
 	"github.com/inodb/vibe-vep/internal/cache"
+	"github.com/inodb/vibe-vep/internal/datasource/ensemblgenes"
 	"github.com/inodb/vibe-vep/internal/datasource/ensembltranscript"
 	"github.com/inodb/vibe-vep/internal/datasource/genomeref"
 	"github.com/inodb/vibe-vep/internal/datasource/hotspots"
@@ -216,6 +217,9 @@ func runServe(logger *zap.Logger, cfg runServeConfig) error {
 		srv.SetCancerGenes(cancer, curated)
 	}
 	loadOverrideTranscripts(logger, srv, assemblyNames)
+	if store := loadEnsemblGenes(logger, assemblyNames); store != nil {
+		srv.SetEnsemblGenes(store)
+	}
 	if store := loadRevue(logger, assemblyNames); store != nil {
 		srv.SetRevue(store)
 	}
@@ -470,6 +474,33 @@ func transcriptSet(overrides cache.CanonicalOverrides, extra ...string) map[stri
 		set[txID] = true
 	}
 	return set
+}
+
+// loadEnsemblGenes loads the gene table of the release the annotation set was
+// built from. VEP reports gene_symbol and hgnc_id from there rather than from
+// HGNC, so without it the two drift apart as HGNC renames genes.
+func loadEnsemblGenes(logger *zap.Logger, assemblies []string) *ensemblgenes.Store {
+	for _, name := range assemblies {
+		normalized, err := normalizeAssembly(strings.TrimSpace(name))
+		if err != nil {
+			continue
+		}
+		rawDir := RawDir(normalized)
+		if rawDir == "" {
+			continue
+		}
+		path := filepath.Join(rawDir, EnsemblGeneXrefFileName)
+		store, err := ensemblgenes.Load(path)
+		if err != nil {
+			continue
+		}
+		logger.Info("loaded Ensembl gene table",
+			zap.String("path", path),
+			zap.Int("genes", store.Len()))
+		return store
+	}
+	logger.Debug("no Ensembl gene table found; gene symbols come from the HGNC table")
+	return nil
 }
 
 // loadRevue loads the reVUE catalogue of published protein effects, which
