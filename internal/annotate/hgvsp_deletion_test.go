@@ -34,6 +34,18 @@ func TestInframeDeletionIsNamedTheWayVEPNamesIt(t *testing.T) {
 			want:        "p.Gln27_Ala29delinsPro",
 		},
 		{
+			// The same deletion with an intron inside it: how far apart its
+			// ends sit on the genome says nothing about how much coding
+			// sequence went, and the c. name already says. ERBB2
+			// 17:37866070_37866399del loses 330 genomic bases and 126 coding
+			// ones, and is p.Pro194_Cys235del.
+			name:        "a deletion that swallows an intron",
+			consequence: ConsequenceInframeDeletion,
+			hgvsc:       "ENST_STOPSPAN:c.79_84del",
+			ref:         "GCTGCTGGGGGGGGGGGCT",
+			want:        "p.Gln27_Ala28del",
+		},
+		{
 			// Taking the stop codon with it, cleanly: the extTer form.
 			name:        "a deletion of whole codons through the stop",
 			consequence: ConsequenceInframeDeletion + "," + ConsequenceStopLost,
@@ -88,12 +100,13 @@ func TestInframeDeletionNamingLeavesEverythingElseAlone(t *testing.T) {
 			hgvsp:       "p.SENTINEL",
 		},
 		{
-			// The span on the genome is longer than the coding span, so an
-			// intron went with it and VEP reads its codons off the genome.
-			name:        "a deletion that swallows an intron",
-			consequence: ConsequenceInframeDeletion,
-			hgvsc:       "ENST_STOPSPAN:c.79_84del",
-			ref:         "GCTGCTGGGGGGGGGGGCT",
+			// An intron went with it and the stop codon too, so VEP names the
+			// residues out of a translation of the whole genomic span, which
+			// the coding sequence cannot reproduce.
+			name:        "a deletion that swallows an intron and the stop",
+			consequence: ConsequenceInframeDeletion + "," + ConsequenceStopLost,
+			hgvsc:       "ENST_STOPSPAN:c.145_150del",
+			ref:         "GCTTAAGGGGGGGGGGGGG",
 			hgvsp:       "p.SENTINEL",
 		},
 		{

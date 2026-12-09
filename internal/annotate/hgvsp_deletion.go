@@ -33,14 +33,22 @@ func nameInframeDeletionTheWayVEPDoes(v *vcf.Variant, t *cache.Transcript, resul
 	if !ok || (last-first+1)%3 != 0 {
 		return
 	}
-	// Only a deletion that stays inside one exon is described from the
-	// coding sequence. Where it swallows an intron VEP reads its codons off
-	// the genome instead, introns and all, and names the change from a
-	// peptide full of stops that no translation produces -- CTNNB1
-	// ENST00000396183 c.26_403del is p.Glu9_Ter135delinsAla, where residue
-	// 135 is an alanine. That shape is not reproducible from the CDS, so it
-	// keeps whatever name it already had.
-	if int64(len(v.Ref)) != last-first+1 {
+	// A deletion that swallows an intron is still described from the coding
+	// sequence, and must be: ERBB2 ENST00000269571 17:37866070_37866399del
+	// takes out 330 genomic bases but only 126 coding ones, c.580_705del, and
+	// VEP names the 42 residues that removes -- p.Pro194_Cys235del, ending at
+	// 235 and not at the 303 that dividing the genomic span by three gives.
+	//
+	// Once it takes the stop codon too, though, the coding sequence stops
+	// being enough. VEP then names the residues out of a translation of the
+	// genomic span, intron and all, which is a peptide no transcript makes
+	// and may hold a stop anywhere: CTNNB1 ENST00000431914 c.102_416del ends
+	// at 139 either way, but the coding sequence has a leucine there and VEP
+	// writes p.Ile35_Ter139delextTer?. Reproducing that needs the deleted
+	// bases in the frame the c. name was shifted into, which we do not have,
+	// so those keep whatever name they already had. Measured: naming them
+	// from the coding sequence costs 47 cells and saves none.
+	if int64(len(v.Ref)) != last-first+1 && hasTerm(result.Consequence, ConsequenceStopLost) {
 		return
 	}
 	name, start, end, ok := vepDeletionProteinName(t, first, last,
