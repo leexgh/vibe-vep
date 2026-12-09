@@ -1467,6 +1467,26 @@ func indelCreatesStop(v *vcf.Variant, t *cache.Transcript, cdsPos int64) bool {
 // against the flanking pair, so the span is the anchor base and its neighbour.
 // Returns 0, 0 when neither end lands in coding sequence.
 func vepProteinSpan(v *vcf.Variant, t *cache.Transcript) (start, end int64) {
+	// An insertion's two flanks are neighbours in coding coordinates even
+	// where they are not neighbours on the chromosome, and VEP reads them
+	// there. 3:12641650 inserts a T between c.345 and the first base of the
+	// intron after it, and VEP still reports 115 and 116 -- the codons of
+	// c.345 and c.346, which lies in the next exon. Reading the flanks off
+	// the genome instead loses the second one and reports a single codon.
+	if len(v.Ref) == 0 {
+		anchor := v.Pos
+		if t.IsReverseStrand() {
+			anchor = v.Pos + 1
+		}
+		if c := GenomicToCDS(anchor, t); c >= 1 {
+			start, _ = CDSToCodonPosition(c)
+			end = start
+			if c+1 <= int64(len(t.CDSSequence)) {
+				end, _ = CDSToCodonPosition(c + 1)
+			}
+			return start, end
+		}
+	}
 	lo, hi := v.Pos, v.Pos+1
 	if len(v.Ref) > 0 {
 		hi = v.Pos + int64(len(v.Ref)) - 1
