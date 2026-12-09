@@ -34,6 +34,7 @@ type Annotator struct {
 	distance      int64
 	logger        *zap.Logger
 	reference     Reference
+	matureMiRNA   MatureMiRNALookup
 }
 
 // NewAnnotator creates a new annotator with the given cache.
@@ -66,6 +67,13 @@ func (a *Annotator) SetDistance(distance int64) {
 // edge of what the cache holds, which is how they have always behaved.
 func (a *Annotator) SetReference(ref Reference) {
 	a.reference = ref
+}
+
+// SetMatureMiRNA supplies where the mature products of a microRNA sit along
+// their precursor. Without them every exonic base of a microRNA looks mature,
+// which is what VEP reports only for the twenty-odd that are.
+func (a *Annotator) SetMatureMiRNA(m MatureMiRNALookup) {
+	a.matureMiRNA = m
 }
 
 // SetLogger sets the logger for warning and info messages.
@@ -124,6 +132,7 @@ func (a *Annotator) Annotate(v *vcf.Variant) ([]*Annotation, error) {
 		nameDeletionThroughTheStop(t, result)
 		nameInframeInsertionTheWayVEPDoes(t, result)
 		nameInframeDeletionTheWayVEPDoes(v, t, result)
+		nameMatureMiRNATheWayVEPDoes(v, t, result, a.matureMiRNA)
 
 		consequence := withTranscriptModifier(result.Consequence, t)
 

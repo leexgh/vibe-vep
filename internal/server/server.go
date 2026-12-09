@@ -12,6 +12,7 @@ import (
 	"github.com/inodb/vibe-vep/internal/annotate"
 	"github.com/inodb/vibe-vep/internal/cache"
 	"github.com/inodb/vibe-vep/internal/datasource/ensemblgenes"
+	"github.com/inodb/vibe-vep/internal/datasource/ensemblmirna"
 	"github.com/inodb/vibe-vep/internal/datasource/ensembltranscript"
 	"github.com/inodb/vibe-vep/internal/datasource/genomeref"
 	"github.com/inodb/vibe-vep/internal/datasource/hotspots"
@@ -81,6 +82,10 @@ type Server struct {
 	// annotation set was built from, which is where VEP takes the gene
 	// symbol and HGNC identifier it reports from.
 	ensemblGenes *ensemblgenes.Store
+
+	// matureMiRNA is held only so /version can say the table is loaded; the
+	// annotator reads it, not the server.
+	matureMiRNA *ensemblmirna.Store
 }
 
 // SetEnsemblGenes records the release's own gene table.
@@ -88,6 +93,14 @@ func (s *Server) SetEnsemblGenes(store *ensemblgenes.Store) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.ensemblGenes = store
+}
+
+// SetMatureMiRNA records that the release's mature microRNA coordinates were
+// loaded.
+func (s *Server) SetMatureMiRNA(store *ensemblmirna.Store) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.matureMiRNA = store
 }
 
 // EnsemblGene reports the symbol and HGNC identifier the release records for

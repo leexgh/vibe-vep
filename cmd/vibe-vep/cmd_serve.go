@@ -17,6 +17,7 @@ import (
 	"github.com/inodb/vibe-vep/internal/annotate"
 	"github.com/inodb/vibe-vep/internal/cache"
 	"github.com/inodb/vibe-vep/internal/datasource/ensemblgenes"
+	"github.com/inodb/vibe-vep/internal/datasource/ensemblmirna"
 	"github.com/inodb/vibe-vep/internal/datasource/ensembltranscript"
 	"github.com/inodb/vibe-vep/internal/datasource/genomeref"
 	"github.com/inodb/vibe-vep/internal/datasource/hotspots"
@@ -199,6 +200,13 @@ func runServe(logger *zap.Logger, cfg runServeConfig) error {
 		if genome := loadGenomeReference(logger, normalized); genome != nil {
 			srv.SetGenomeReference(normalized, genome)
 			ann.SetReference(genome)
+		}
+
+		// Load where the mature products of each microRNA sit. Without them
+		// every exonic base of a microRNA is reported as mature.
+		if store := loadEnsemblMiRNA(logger, normalized); store != nil {
+			ann.SetMatureMiRNA(store)
+			srv.SetMatureMiRNA(store)
 		}
 
 		// Load UniProt mapping if available.
@@ -501,6 +509,27 @@ func loadEnsemblGenes(logger *zap.Logger, assemblies []string) *ensemblgenes.Sto
 	}
 	logger.Debug("no Ensembl gene table found; gene symbols come from the HGNC table")
 	return nil
+}
+
+// loadEnsemblMiRNA loads where the mature products of each microRNA sit along
+// their precursor. VEP reports mature_miRNA_variant only for a variant that
+// touches one of them, so without the table the whole hairpin looks mature.
+func loadEnsemblMiRNA(logger *zap.Logger, assembly string) *ensemblmirna.Store {
+	rawDir := RawDir(assembly)
+	if rawDir == "" {
+		return nil
+	}
+	path := filepath.Join(rawDir, EnsemblMiRNAFileName)
+	store, err := ensemblmirna.Load(path)
+	if err != nil {
+		logger.Debug("no mature miRNA table found; every microRNA exon reads as mature",
+			zap.String("path", path))
+		return nil
+	}
+	logger.Info("loaded mature miRNA coordinates",
+		zap.String("path", path),
+		zap.Int("transcripts", store.Len()))
+	return store
 }
 
 // loadRevue loads the reVUE catalogue of published protein effects, which

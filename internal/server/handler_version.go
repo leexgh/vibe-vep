@@ -96,6 +96,16 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 			URL:         "https://ftp.ensembl.org/pub/grch37/release-111/mysql/",
 		})
 	}
+	if s.matureMiRNA != nil {
+		sources = append(sources, sourceInfo{
+			ID:          "ensembl_mature_mirna",
+			Name:        "Ensembl mature miRNA coordinates",
+			Version:     "ensembl_mature_mirna.txt",
+			Type:        "mirrored",
+			Description: "Where the mature product of each microRNA sits along its precursor, which decides mature_miRNA_variant.",
+			URL:         "https://ftp.ensembl.org/pub/grch37/release-111/mysql/",
+		})
+	}
 	if s.revue != nil {
 		sources = append(sources, sourceInfo{
 			ID:          "revue",

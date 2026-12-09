@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"github.com/inodb/vibe-vep/internal/datasource/ensemblgenes"
+	"github.com/inodb/vibe-vep/internal/datasource/ensemblmirna"
 	"io"
 	"net/http"
 	"os"
@@ -329,6 +330,44 @@ func runDownload(logger *zap.Logger, assembly, outputDir string, gtfOnly bool) e
 		}
 	}
 
+	// Download where the mature products of each microRNA sit along their
+	// precursor. VEP reports mature_miRNA_variant only for a variant that
+	// touches one; without the coordinates the whole hairpin looks mature.
+	{
+		transcriptURL, attribURL, attribTypeURL := getEnsemblMiRNAURLs(assembly)
+		fmt.Printf("\nDownloading Ensembl mature miRNA coordinates...\n")
+		transcriptFile := filepath.Join(rawDir, "transcript.txt.gz")
+		attribFile := filepath.Join(rawDir, "transcript_attrib.txt.gz")
+		attribTypeFile := filepath.Join(rawDir, "attrib_type.txt.gz")
+		ok := true
+		for url, dest := range map[string]string{
+			transcriptURL: transcriptFile,
+			attribURL:     attribFile,
+			attribTypeURL: attribTypeFile,
+		} {
+			sum, err := downloadFile(url, dest)
+			if err != nil {
+				logger.Warn("could not download Ensembl core table",
+					zap.String("url", url), zap.Error(err))
+				ok = false
+				continue
+			}
+			addChecksum(dest, sum)
+		}
+		if ok {
+			out := filepath.Join(rawDir, EnsemblMiRNAFileName)
+			n, err := ensemblmirna.Reduce(transcriptFile, attribFile, attribTypeFile, out)
+			if err != nil {
+				logger.Warn("could not build the mature miRNA table", zap.Error(err))
+			} else {
+				fmt.Printf("  wrote %s (%d transcripts)\n", EnsemblMiRNAFileName, n)
+				if sum, err := checksumFile(out); err == nil {
+					addChecksum(out, sum)
+				}
+			}
+		}
+	}
+
 	// Download PTM data (same file for both assemblies, protein-level data).
 	{
 		ptmURL := getPtmURL()
@@ -584,6 +623,7 @@ const (
 	HotspotsFileName           = "hotspots_v2_and_3d.txt"
 	EnsemblTranscriptsFileName = "ensembl_biomart_transcripts.json.gz"
 	EnsemblGeneXrefFileName    = "ensembl_gene_xref.txt"
+	EnsemblMiRNAFileName       = "ensembl_mature_mirna.txt"
 	EnsemblTranscriptDBName    = "ensembl_transcripts.sqlite"
 	MutationAssessorDBName     = "mutation_assessor.sqlite"
 )
@@ -779,11 +819,25 @@ func getPfamURLs(assembly string) (pfamAURL, biomartURL string) {
 // built from. The GRCh37 copies live under the assembly's own path on the
 // Ensembl FTP site and are frozen per release, as the VEP cache is.
 func getEnsemblCoreURLs(assembly string) (geneURL, xrefURL, externalDBURL string) {
-	base := "https://ftp.ensembl.org/pub/grch37/release-111/mysql/homo_sapiens_core_111_37"
-	if strings.ToUpper(assembly) != "GRCH37" {
-		base = "https://ftp.ensembl.org/pub/release-111/mysql/homo_sapiens_core_111_38"
-	}
+	base := ensemblCoreBaseURL(assembly)
 	return base + "/gene.txt.gz", base + "/xref.txt.gz", base + "/external_db.txt.gz"
+}
+
+// getEnsemblMiRNAURLs names the three core tables that between them say where
+// the mature product of a microRNA sits along its precursor.
+func getEnsemblMiRNAURLs(assembly string) (transcriptURL, attribURL, attribTypeURL string) {
+	base := ensemblCoreBaseURL(assembly)
+	return base + "/transcript.txt.gz", base + "/transcript_attrib.txt.gz", base + "/attrib_type.txt.gz"
+}
+
+// ensemblCoreBaseURL is where the release's own MySQL dumps live. It is the
+// release the VEP cache was built from, so what it records is what VEP
+// reports.
+func ensemblCoreBaseURL(assembly string) string {
+	if strings.ToUpper(assembly) != "GRCH37" {
+		return "https://ftp.ensembl.org/pub/release-111/mysql/homo_sapiens_core_111_38"
+	}
+	return "https://ftp.ensembl.org/pub/grch37/release-111/mysql/homo_sapiens_core_111_37"
 }
 
 // FindGENCODEFiles looks for GENCODE files in the default location.
