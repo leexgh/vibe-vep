@@ -137,15 +137,54 @@ func TestNormalizeHGVSgStopsAtAGap(t *testing.T) {
 	}
 }
 
-func TestNormalizeHGVSgShiftsPastTheFirstWindow(t *testing.T) {
-	// 600 A's: the shift must keep fetching rather than stop at the window.
+// A shift stops where VEP's stops, not where the repeat does.
+func TestNormalizeHGVSgStopsWhereVEPStops(t *testing.T) {
+	// 600 A's, so the repeat runs far past the point VEP gives up at. VEP
+	// reads 100 bases past a one-base change and its loop takes at most
+	// 100 - 1 + 1 steps, landing on 101 rather than on the 600 the run
+	// would allow.
 	seq := make([]byte, 0, 601)
 	for i := 0; i < 600; i++ {
 		seq = append(seq, 'A')
 	}
 	seq = append(seq, 'C')
 	g := fakeGenome{chrom: "1", first: 1, seq: string(seq)}
-	if got := normalizeHGVSg("1", 1, 1, "A", "-", g); got != "1:g.600del" {
-		t.Errorf("normalizeHGVSg = %q, want 1:g.600del", got)
+	if got := normalizeHGVSg("1", 1, 1, "A", "-", g); got != "1:g.101del" {
+		t.Errorf("normalizeHGVSg = %q, want 1:g.101del", got)
+	}
+
+	// An insertion long enough to change the flank VEP reads stops after 51
+	// steps however far the duplication reaches: a 60-base insertion gets a
+	// 110-base flank and 110 - 60 + 1 steps.
+	long := make([]byte, 0, 400)
+	for i := 0; i < 300; i++ {
+		long = append(long, 'A')
+	}
+	long = append(long, 'C')
+	gl := fakeGenome{chrom: "1", first: 1, seq: string(long)}
+	inserted := string(make([]byte, 0))
+	for i := 0; i < 60; i++ {
+		inserted += "A"
+	}
+	if got := normalizeHGVSg("1", 1, 2, "-", inserted, gl); got != "1:g.52_53ins"+inserted {
+		t.Errorf("normalizeHGVSg = %q, want the insertion at 52_53", got)
+	}
+}
+
+// The limit itself, which is what every shift is measured against.
+func TestVEPShiftLimit(t *testing.T) {
+	for _, tc := range []struct {
+		length int
+		want   int
+	}{
+		{1, 100}, // a 100-base flank, 100 - 1 + 1 steps
+		{50, 51}, // the last length read with the default flank
+		{51, 51}, // from here the flank grows with the change
+		{57, 51}, // 18:48591885, the cohort's 57-base duplication
+		{200, 51},
+	} {
+		if got := vepShiftLimit(tc.length); got != tc.want {
+			t.Errorf("vepShiftLimit(%d) = %d, want %d", tc.length, got, tc.want)
+		}
 	}
 }

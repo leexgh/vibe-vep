@@ -100,11 +100,30 @@ func normalizeHGVSg(chrom string, start, end int64, ref, alt string, g GenomeSeq
 	}
 }
 
+// vepShiftLimit is how far Ensembl VEP moves a change along the chromosome
+// before it stops, however long the repeat runs.
+//
+// VEP reads a flank of max(100, len+50) bases past the change and walks it
+// with a loop bounded by len(flank) - len(change), so it takes at most
+// len(flank) - len(change) + 1 steps -- 101-len for a short change, and a
+// flat 51 for anything over 50 bases. The limit is reached often enough to
+// matter: 18:48591885 inserts 57 bases that duplicate the 57 following them,
+// and VEP writes 18:g.48591936_48591937ins... at 51 bases of shift rather
+// than the duplication the whole stretch spells. Over the cohort the rule
+// accounted for every one of the 391 genomic names that differed.
+func vepShiftLimit(n int) int {
+	flank := 100
+	if n > 50 {
+		flank = n + 50
+	}
+	return flank - n + 1
+}
+
 // shiftDeletion walks a deleted span 3' for as long as the base just past it
-// repeats the first base it deletes.
+// repeats the first base it deletes, stopping where VEP stops.
 func shiftDeletion(chrom string, s, e int64, ref string, g GenomeSequence) (int64, int64) {
 	w := refWalker{g: g, chrom: chrom, pos: e + 1}
-	for i := 0; ; i++ {
+	for i, limit := 0, vepShiftLimit(len(ref)); i < limit; i++ {
 		b, ok := w.at(i)
 		if !ok || b != ref[0] {
 			return s, e
@@ -112,14 +131,15 @@ func shiftDeletion(chrom string, s, e int64, ref string, g GenomeSequence) (int6
 		ref = ref[1:] + ref[:1]
 		s, e = s+1, e+1
 	}
+	return s, e
 }
 
 // shiftInsertion walks an insertion 3' for as long as the base just past it
-// repeats the first base it inserts, rotating the inserted sequence to match.
-// anchor is the base the insertion follows.
+// repeats the first base it inserts, rotating the inserted sequence to match,
+// and stopping where VEP stops. anchor is the base the insertion follows.
 func shiftInsertion(chrom string, anchor int64, alt string, g GenomeSequence) (int64, string) {
 	w := refWalker{g: g, chrom: chrom, pos: anchor + 1}
-	for i := 0; ; i++ {
+	for i, limit := 0, vepShiftLimit(len(alt)); i < limit; i++ {
 		b, ok := w.at(i)
 		if !ok || b != alt[0] {
 			return anchor, alt
@@ -127,6 +147,7 @@ func shiftInsertion(chrom string, anchor int64, alt string, g GenomeSequence) (i
 		alt = alt[1:] + alt[:1]
 		anchor++
 	}
+	return anchor, alt
 }
 
 // refWalker reads the reference forward from a position, fetching more only
