@@ -123,6 +123,7 @@ func (a *Annotator) Annotate(v *vcf.Variant) ([]*Annotation, error) {
 		nameProteinSpanWhereTheChangeEntersTheCoding(v, t, result)
 		nameDeletionThroughTheStop(t, result)
 		nameInframeInsertionTheWayVEPDoes(t, result)
+		nameInframeDeletionTheWayVEPDoes(v, t, result)
 
 		consequence := withTranscriptModifier(result.Consequence, t)
 
