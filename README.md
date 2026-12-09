@@ -25,6 +25,9 @@ vibe-vep annotate vcf input.vcf
 # Annotate MAF
 vibe-vep annotate maf input.maf
 
+# Annotate any table with genomic location columns (tab or comma, header optional)
+vibe-vep annotate maf variants.tsv
+
 # Convert VCF to MAF
 vibe-vep convert vcf2maf input.vcf
 
@@ -49,6 +52,7 @@ vibe-vep serve --assembly GRCh37 --port 38080
 Full documentation is available at **[inodb.github.io/vibe-vep](https://inodb.github.io/vibe-vep/)**:
 
 - [Getting Started](https://inodb.github.io/vibe-vep/docs/getting-started/) — Installation, usage, configuration
+- [Annotating a File](https://inodb.github.io/vibe-vep/docs/annotating-a-file/) — A MAF, or any table with genomic location columns
 - [Consequence Prediction](https://inodb.github.io/vibe-vep/docs/consequence-prediction/) — Supported consequences and how they work
 - [Annotation Sources](https://inodb.github.io/vibe-vep/docs/annotation-sources/) — Data sources and match levels
 - [Annotation Server](https://inodb.github.io/vibe-vep/docs/annotation-server/) — Serving the Genome Nexus API

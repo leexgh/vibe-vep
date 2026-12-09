@@ -1,6 +1,6 @@
 ---
 title: Annotation Server
-weight: 6
+weight: 7
 aliases:
   - /docs/annotation-server/
 ---

@@ -1,7 +1,7 @@
 ---
 title: Annotation Sources
 description: Data sources available for variant annotation.
-weight: 3
+weight: 4
 aliases:
   - /docs/annotation-sources/
 ---
