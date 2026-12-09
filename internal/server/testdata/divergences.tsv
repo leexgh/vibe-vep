@@ -14,4 +14,4 @@
 # expected    the cell count when the row was written, for drift.
 #
 # id	field	oracle_op	ours_op	expected	issue	reason
-ensembl-1609	hgvsc	ins	dup	25546	https://github.com/Ensembl/ensembl-vep/issues/1609	A duplication on the reverse strand is reported as an insertion. Introduced in VEP 110 and closed as a duplicate of #1488, so it is still open in VEP 111. HGVS requires dup wherever the inserted sequence copies the bases immediately 5' of it, on either strand, and NM_017617.5 NOTCH1 is the worked example. We write dup.
+ensembl-1609	hgvsc	ins	dup	25540	https://github.com/Ensembl/ensembl-vep/issues/1609	A duplication on the reverse strand is reported as an insertion. Introduced in VEP 110 and closed as a duplicate of #1488, so it is still open in VEP 111. HGVS requires dup wherever the inserted sequence copies the bases immediately 5' of it, on either strand, and NM_017617.5 NOTCH1 is the worked example. We write dup.

@@ -11,9 +11,52 @@ import (
 // FormatHGVSc formats the HGVS coding DNA notation for a variant on a transcript.
 // Returns empty string for non-coding transcripts or upstream/downstream variants.
 //
+// A name is withheld when any position in it could not be written. The
+// positions come from genomicToHGVScPos, which gives back nothing for a
+// position the transcript does not have, and a name assembled around that
+// gap reads n.458_del -- a deletion whose end nobody could number. Most of
+// the paths below already check; this catches the rest, where a 3' shift
+// walks an end off the transcript after the span itself was found to be
+// inside it.
+func FormatHGVSc(v *vcf.Variant, t *cache.Transcript, result *ConsequenceResult, refs ...Reference) string {
+	name := formatHGVSc(v, t, result, refs...)
+	if name != "" && !positionsAreComplete(name) {
+		return ""
+	}
+	return name
+}
+
+// positionsAreComplete reports whether every position a c. name needs was
+// actually written. A position begins with a digit, a "*" for the 3'UTR or a
+// "-" for the 5'UTR, and one ends on a digit wherever a range follows.
+func positionsAreComplete(name string) bool {
+	dot := strings.IndexByte(name, '.')
+	if dot < 0 || dot+1 >= len(name) || !startsAPosition(name[dot+1]) {
+		return false
+	}
+	for i := dot + 1; i < len(name); i++ {
+		if name[i] != '_' {
+			continue
+		}
+		if i+1 >= len(name) || !startsAPosition(name[i+1]) {
+			return false
+		}
+		if !isDigitByte(name[i-1]) {
+			return false
+		}
+	}
+	return true
+}
+
+func startsAPosition(c byte) bool {
+	return isDigitByte(c) || c == '*' || c == '-'
+}
+
+func isDigitByte(c byte) bool { return c >= '0' && c <= '9' }
+
 // The function is optimized for minimal allocations on CDS-based paths (SNV, deletion,
 // insertion) by using stack-allocated buffers and lazy computation of reverse complement.
-func FormatHGVSc(v *vcf.Variant, t *cache.Transcript, result *ConsequenceResult, refs ...Reference) string {
+func formatHGVSc(v *vcf.Variant, t *cache.Transcript, result *ConsequenceResult, refs ...Reference) string {
 	ref := firstReference(refs)
 	if t == nil || v == nil || result == nil {
 		return ""
@@ -1559,7 +1602,14 @@ func intronicHGVScPos(pos int64, t *cache.Transcript) string {
 		}
 	}
 
-	if upstreamExon == nil && downstreamExon == nil {
+	// An intron has an exon on both sides. A position with only one is not
+	// in an intron at all but off the end of the transcript, and VEP gives
+	// it no c. name: a 3' shift can walk a deletion in the last exon past
+	// the final base, and SMAD4 ENST00000452201 18:48584514del, which shifts
+	// five bases to 18:48584519del, is reported with no hgvsc rather than as
+	// the c.*306+5del that counting off the last exon would spell. There is
+	// no intron there to count into.
+	if upstreamExon == nil || downstreamExon == nil {
 		return ""
 	}
 
@@ -1579,10 +1629,6 @@ func intronicHGVScPos(pos int64, t *cache.Transcript) string {
 	// intron on the reverse strand and VEP writes c.2295+1C>T, not c.2296-1C>T.
 	useUpstream := true
 	switch {
-	case upstreamExon == nil:
-		useUpstream = false
-	case downstreamExon == nil:
-		useUpstream = true
 	case distToDownstream < distToUpstream:
 		useUpstream = false
 	case distToDownstream > distToUpstream:
