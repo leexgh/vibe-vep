@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"github.com/inodb/vibe-vep/internal/datasource/ensemblgenes"
 	"github.com/inodb/vibe-vep/internal/datasource/ensemblmirna"
@@ -85,11 +86,31 @@ func GencodeRefSeqFileName(assembly string) string {
 	return fmt.Sprintf("gencode.%s.metadata.RefSeq.gz", GencodeVersionForAssembly(assembly))
 }
 
+// genomeFASTAName returns the soft-masked primary assembly FASTA GENCODE
+// ships beside each release. The patch level is part of the filename and does
+// not follow from the release number, so it is spelled out per assembly.
+func genomeFASTAName(assembly string) string {
+	if strings.EqualFold(assembly, "GRCh37") {
+		return "GRCh37.p13.genome.fa.gz"
+	}
+	return "GRCh38.p14.genome.fa.gz"
+}
+
+// getGenomeFASTAURL returns the URL of the whole-genome FASTA. vibe-vep reads
+// it for intron flanking sequence and to renormalise hgvsg the way HGVS
+// requires; without it those two degrade quietly, which is why it is part of
+// the default download rather than an opt-in source.
+func getGenomeFASTAURL(assembly string) string {
+	release := strings.TrimPrefix(GencodeVersionForAssembly(assembly), "v")
+	return fmt.Sprintf("%s/release_%s/%s", gencodeBase, release, genomeFASTAName(assembly))
+}
+
 func newDownloadCmd(verbose *bool) *cobra.Command {
 	var (
-		assembly  string
-		outputDir string
-		gtfOnly   bool
+		assembly   string
+		outputDir  string
+		gtfOnly    bool
+		skipGenome bool
 	)
 
 	cmd := &cobra.Command{
@@ -98,8 +119,8 @@ func newDownloadCmd(verbose *bool) *cobra.Command {
 		Long: `Download GENCODE annotation files and optional annotation source data.
 
 Core files (always downloaded):
-  GENCODE GTF + FASTA transcripts, canonical transcript overrides,
-  GENCODE transcript -> RefSeq accession metadata
+  GENCODE GTF + FASTA transcripts, the genome reference (~805 MB),
+  canonical transcript overrides, GENCODE transcript -> RefSeq metadata
 
 Optional annotation sources (enabled via config):
   annotations.alphamissense  AlphaMissense pathogenicity scores (~643 MB)
@@ -125,18 +146,19 @@ Optional annotation sources (enabled via config):
 				return fmt.Errorf("creating logger: %w", err)
 			}
 			defer logger.Sync()
-			return runDownload(logger, assembly, outputDir, gtfOnly)
+			return runDownload(logger, assembly, outputDir, gtfOnly, skipGenome)
 		},
 	}
 
 	cmd.Flags().StringVar(&assembly, "assembly", "GRCh38", "Genome assembly: GRCh37 or GRCh38")
 	cmd.Flags().StringVar(&outputDir, "output", "", "Output directory (default: ~/.vibe-vep/)")
 	cmd.Flags().BoolVar(&gtfOnly, "gtf-only", false, "Only download GTF annotations (skip FASTA sequences)")
+	cmd.Flags().BoolVar(&skipGenome, "skip-genome", false, "Skip the ~805 MB genome reference (hgvsg is then left unnormalised)")
 
 	return cmd
 }
 
-func runDownload(logger *zap.Logger, assembly, outputDir string, gtfOnly bool) error {
+func runDownload(logger *zap.Logger, assembly, outputDir string, gtfOnly, skipGenome bool) error {
 	var err error
 	assembly, err = normalizeAssembly(assembly)
 	if err != nil {
@@ -189,6 +211,21 @@ func runDownload(logger *zap.Logger, assembly, outputDir string, gtfOnly bool) e
 			return fmt.Errorf("downloading FASTA: %w", err)
 		}
 		addChecksum(fastaFile, sum)
+	}
+
+	// Download the whole-genome FASTA. It is the largest core file at ~805 MB,
+	// and skipping it is supported, but an install without it reports hgvsg
+	// where the query put the change rather than where HGVS requires it.
+	if !gtfOnly && !skipGenome {
+		fmt.Printf("\nDownloading genome reference (~805 MB)...\n")
+		genomeURL := getGenomeFASTAURL(assembly)
+		genomeFile := filepath.Join(rawDir, genomeFASTAName(assembly))
+		if sum, err := downloadFile(genomeURL, genomeFile); err != nil {
+			logger.Warn("could not download the genome reference: hgvsg will not be renormalised and intron flanks will be missing",
+				zap.String("url", genomeURL), zap.Error(err))
+		} else {
+			addChecksum(genomeFile, sum)
+		}
 	}
 
 	// Download Genome Nexus canonical transcript overrides
@@ -399,10 +436,19 @@ func runDownload(logger *zap.Logger, assembly, outputDir string, gtfOnly bool) e
 	{
 		fmt.Printf("\nDownloading cancer hotspots...\n")
 		hotspotsFile := filepath.Join(rawDir, HotspotsFileName)
-		if sum, err := downloadFile(getHotspotsURL(assembly), hotspotsFile); err != nil {
-			logger.Warn("could not download cancer hotspots", zap.Error(err))
-		} else {
+		var lastErr error
+		for _, u := range getHotspotsURLs(assembly) {
+			sum, err := downloadFile(u, hotspotsFile)
+			if err != nil {
+				lastErr = err
+				continue
+			}
 			addChecksum(hotspotsFile, sum)
+			lastErr = nil
+			break
+		}
+		if lastErr != nil {
+			logger.Warn("could not download cancer hotspots", zap.Error(lastErr))
 		}
 	}
 
@@ -491,65 +537,140 @@ func writeChecksums(path string, checksums map[string]string) error {
 
 // downloadFile downloads a file from URL to the destination path with progress,
 // computing a SHA-256 checksum along the way. Returns the hex-encoded checksum.
+// downloadAttempts is how many times a single file is fetched before giving
+// up. The large sources are hundreds of megabytes to several gigabytes over
+// public FTP-backed HTTP, and a connection dropped mid-stream is routine: the
+// 805 MB genome reference failed at 8% on a first run here.
+const downloadAttempts = 5
+
+// httpStatusError is a refusal from the server rather than a broken
+// connection. Retrying it only wastes time, and resuming is meaningless.
+type httpStatusError struct{ status string }
+
+func (e *httpStatusError) Error() string { return "HTTP error: " + e.status }
+
+// downloadFile fetches url into destPath, resuming a partial download and
+// retrying a dropped connection. A file already at destPath is left alone and
+// only re-hashed. The partial file is kept between attempts, so a transfer
+// interrupted near the end does not start over -- including across runs of
+// the download command, since the next one picks up the same .tmp file.
 func downloadFile(url, destPath string) (string, error) {
-	// Check if file already exists
 	if info, err := os.Stat(destPath); err == nil {
 		fmt.Printf("  %s already exists (%s), skipping\n", filepath.Base(destPath), formatSize(info.Size()))
 		return checksumFile(destPath)
 	}
 
 	fmt.Printf("  Downloading %s...\n", filepath.Base(destPath))
+	tmpPath := destPath + ".tmp"
 
-	// Create HTTP client with timeout
-	client := &http.Client{
-		Timeout: 30 * time.Minute, // Long timeout for large files
+	var lastErr error
+	for attempt := 1; attempt <= downloadAttempts; attempt++ {
+		err := fetchInto(url, tmpPath)
+		if err == nil {
+			if err := os.Rename(tmpPath, destPath); err != nil {
+				os.Remove(tmpPath)
+				return "", fmt.Errorf("rename file: %w", err)
+			}
+			sum, err := checksumFile(destPath)
+			if err != nil {
+				return "", fmt.Errorf("checksum: %w", err)
+			}
+			info, err := os.Stat(destPath)
+			if err != nil {
+				return "", fmt.Errorf("stat: %w", err)
+			}
+			fmt.Printf("    Done: %s (sha256:%s)\n", formatSize(info.Size()), sum[:12])
+			return sum, nil
+		}
+
+		lastErr = err
+		var statusErr *httpStatusError
+		if errors.As(err, &statusErr) {
+			os.Remove(tmpPath)
+			return "", err
+		}
+		if attempt == downloadAttempts {
+			break
+		}
+		have := int64(0)
+		if info, statErr := os.Stat(tmpPath); statErr == nil {
+			have = info.Size()
+		}
+		wait := time.Duration(attempt) * 2 * time.Second
+		fmt.Printf("\n    %v; retrying in %v (attempt %d of %d, %s already fetched)\n",
+			err, wait, attempt+1, downloadAttempts, formatSize(have))
+		time.Sleep(wait)
 	}
 
-	resp, err := client.Get(url)
+	return "", fmt.Errorf("download failed after %d attempts: %w", downloadAttempts, lastErr)
+}
+
+// fetchInto writes url into tmpPath, continuing from whatever is already
+// there. A server that will not honour the range request is not an error: the
+// partial file is discarded and the transfer starts again from zero.
+func fetchInto(url, tmpPath string) error {
+	have := int64(0)
+	if info, err := os.Stat(tmpPath); err == nil {
+		have = info.Size()
+	}
+
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
-		return "", fmt.Errorf("HTTP request failed: %w", err)
+		return fmt.Errorf("build request: %w", err)
+	}
+	if have > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", have))
+	}
+
+	client := &http.Client{Timeout: 3 * time.Hour}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("HTTP request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP error: %s", resp.Status)
+	switch {
+	case have > 0 && resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+		// Everything asked for is already on disk.
+		return nil
+	case have > 0 && resp.StatusCode == http.StatusPartialContent:
+		// Continue where the last attempt stopped.
+	case resp.StatusCode == http.StatusOK:
+		// A fresh transfer, either because nothing was on disk or because the
+		// server ignored the range header and is sending the whole file.
+		have = 0
+	default:
+		return &httpStatusError{status: resp.Status}
 	}
 
-	// Create destination file
-	tmpPath := destPath + ".tmp"
-	f, err := os.Create(tmpPath)
+	flags := os.O_CREATE | os.O_WRONLY
+	if have > 0 {
+		flags |= os.O_APPEND
+	} else {
+		flags |= os.O_TRUNC
+	}
+	f, err := os.OpenFile(tmpPath, flags, 0644)
 	if err != nil {
-		return "", fmt.Errorf("create file: %w", err)
+		return fmt.Errorf("create file: %w", err)
 	}
 
-	// Copy with progress + SHA-256
-	var downloaded int64
-	contentLength := resp.ContentLength
-
-	pw := &progressWriter{
-		total:      contentLength,
-		downloaded: &downloaded,
-		lastPrint:  time.Now(),
+	total := int64(0)
+	if resp.ContentLength > 0 {
+		total = have + resp.ContentLength
 	}
+	downloaded := have
+	pw := &progressWriter{total: total, downloaded: &downloaded, lastPrint: time.Now()}
 
-	h := sha256.New()
-	_, err = io.Copy(f, io.TeeReader(resp.Body, io.MultiWriter(pw, h)))
-	f.Close()
-
-	if err != nil {
-		os.Remove(tmpPath)
-		return "", fmt.Errorf("download failed: %w", err)
+	_, copyErr := io.Copy(f, io.TeeReader(resp.Body, pw))
+	closeErr := f.Close()
+	if copyErr != nil {
+		// Keep the partial file: the next attempt resumes from it.
+		return fmt.Errorf("download interrupted: %w", copyErr)
 	}
-
-	// Rename temp file to final destination
-	if err := os.Rename(tmpPath, destPath); err != nil {
-		os.Remove(tmpPath)
-		return "", fmt.Errorf("rename file: %w", err)
+	if closeErr != nil {
+		return fmt.Errorf("close file: %w", closeErr)
 	}
-
-	checksum := hex.EncodeToString(h.Sum(nil))
-	fmt.Printf("    Done: %s (sha256:%s)\n", formatSize(downloaded), checksum[:12])
-	return checksum, nil
+	return nil
 }
 
 // checksumFile computes the SHA-256 checksum of an existing file.
@@ -782,9 +903,15 @@ func MutationAssessorFiles(rawDir string) []string {
 	return paths
 }
 
-// getHotspotsURL returns the download URL for the cancer hotspots table.
-func getHotspotsURL(assembly string) string {
-	return importerExportURL(assembly, HotspotsFileName)
+// getHotspotsURLs returns the candidate URLs for the cancer hotspots table,
+// most current first. The importer renamed the file when Cancer Hotspots v3
+// rows were folded in, and an older importer bundle still carries the old
+// name, so both are tried; either way it is saved locally as HotspotsFileName.
+func getHotspotsURLs(assembly string) []string {
+	return []string{
+		importerExportURL(assembly, "hotspots_v2_v3_and_3d.txt"),
+		importerExportURL(assembly, HotspotsFileName),
+	}
 }
 
 // getEnsemblTranscriptsURL returns the download URL for the Ensembl
