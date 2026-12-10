@@ -83,11 +83,14 @@ Recognised spellings, ignoring case, spaces, underscores, dots and hyphens:
 
 | needed | accepted as |
 |---|---|
-| chromosome | `Chromosome`, `chrom`, `chr`, `#CHROM`, `contig`, `seqname` |
-| start | `Start_Position`, `start`, `pos`, `position`, `begin` |
-| end *(optional)* | `End_Position`, `end`, `stop` |
-| reference allele | `Reference_Allele`, `ref`, `reference`, `allele1` |
-| variant allele | `Tumor_Seq_Allele2`, `alt`, `variant_allele`, `alternate_allele`, `observed_allele`, `allele2` |
+| chromosome | `Chromosome`, `chrom`, `chr`, `#CHROM`, `contig`, `seqname`, `seqnames`, `refname` |
+| start | `Start_Position`, `start`, `pos`, `position`, `begin`, `start_pos`, `begin_position` |
+| end *(optional)* | `End_Position`, `end`, `stop`, `end_pos`, `stop_position` |
+| reference allele | `Reference_Allele`, `ref`, `reference`, `ref_allele`, `reference_base`, `reference_bases`, `allele1` |
+| variant allele | `Tumor_Seq_Allele2`, `alt`, `variant_allele`, `alt_allele`, `alternate`, `alternate_allele`, `alternate_base`, `alternate_bases`, `observed_allele`, `mutant_allele`, `allele2` |
+
+Where more than one spelling is present the one listed first wins, so a real
+MAF is read by its own column names no matter what else the file carries.
 
 Tab- and comma-separated files are both read, and the output keeps whichever
 the input used — a CSV in gives a CSV out. Every other column in the file is
