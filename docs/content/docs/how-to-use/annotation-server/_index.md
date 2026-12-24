@@ -34,6 +34,41 @@ vibe-vep serve --assembly GRCh37,GRCh38 --port 38080
 curl "http://localhost:38080/genome-nexus/grch38/annotation/genomic/7,140753336,140753336,A,T"
 ```
 
+## Which genome-nexus endpoints this serves
+
+37 of the 47 routes genome-nexus declares. The ten it does not are listed
+below with the reason, because an endpoint that answers emptily is worse than
+one that is absent: a client cannot tell the difference.
+
+| Area | Served |
+|---|---|
+| `/annotation`, `/annotation/genomic`, `/annotation/summary`, `/hgvs` | GET and POST |
+| `/cancer_hotspots` | genomic, hgvs, transcript, proteinLocations |
+| `/ensembl` | transcript, canonical-transcript, canonical-gene, xrefs |
+| `/signal/mutation` | by gene, by gene list, by coordinates |
+| `/nucleotide_context`, `/mutation_assessor`, `/pfam/domain`, `/ptm/experimental` | GET and POST |
+
+`/annotation` takes `fields=`, and of the nine values genome-nexus accepts
+this honours seven: `annotation_summary`, `clinvar`, `hotspots`,
+`my_variant_info`, `nucleotide_context`, `ptms`, `signal`.
+
+**Not served, and why:**
+
+- `/my_variant_info/variant`, `/pdb/header`, `/xrefs/{accession}` — these
+  proxy myvariant.info, RCSB and Ensembl. Whether this server should call
+  out to a third party at request time is a decision about what it is for,
+  not a gap in what it can compute.
+- `/search`, `/signal/search` — each is a multi-strategy engine over an index
+  genome-nexus builds at startup, searching by symbol, region, variant and
+  alteration. Half of either would return fewer results than genome-nexus
+  without saying so.
+- `/annotation/dbsnp` — needs the dbSNP index, which is a 17 GB download.
+- `/curious_cases` — a demonstration endpoint; the deployed genome-nexus
+  answers it with an empty body.
+- `fields=mutation_assessor` and `fields=oncokb` — the Mutation Assessor
+  service was retired upstream and genome-nexus answers null for it; OncoKB
+  needs a token for a service this does not call.
+
 ## Annotating a MAF
 
 Point the annotation pipeline at the server and run it unchanged:
@@ -93,7 +128,7 @@ Sizes are for GRCh37 and were measured, not estimated.
 | pfam | `pfamA.txt`, `ensembl_biomart_pfam.txt` | genome-nexus-importer | 0.8 + 13 MB |
 | ptm | `ptm.json.gz` | genome-nexus-importer `data/ptm/export/` | 18 MB |
 | cancer_hotspots | `hotspots_v2_v3_and_3d.txt`, saved as `hotspots_v2_and_3d.txt` | genome-nexus-importer `data/<bundle>/export/` | 1.4 MB |
-| signal | `mutations.json.gz` | genome-nexus-importer `data/signal/export/` | 33.6 MB |
+| signal | `mutations.json.gz` | genome-nexus-importer `data/signal/export/` | 33.6 MB, builds a 155 MB index |
 | oncokb | `cancerGeneList.tsv` | [OncoKB](https://www.oncokb.org/cancerGenes); a copy ships in this repo | 0.2 MB |
 | revue | `VUEs.json` | [reVUE-data](https://github.com/knowledgesystems/reVUE-data) | 0.4 MB |
 | uniprot | `enst_to_uniprot_mapping_id.txt` | genome-nexus-importer | 4 MB |
