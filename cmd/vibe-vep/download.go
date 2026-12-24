@@ -779,16 +779,28 @@ func AlphaMissenseFileName(assembly string) string {
 	return filepath.Base(getAlphaMissenseURL(assembly))
 }
 
-// getEnsemblVariationBaseURL returns the base URL for the Ensembl variation MySQL dump,
-// using the Ensembl release that matches our GENCODE version.
+// ensemblVariationReleaseGRCh37 is the release whose SIFT and PolyPhen tables
+// we read for GRCh37.
+//
+// It is deliberately not EnsemblReleaseForAssembly's answer. That returns 75,
+// the release GENCODE v19 came from, and release 75's protein_function_predictions
+// is still served -- but its scores are from 2014 and disagree with every
+// current Ensembl tool. GRCh37's gene set has been frozen since, so the
+// peptides, and therefore the MD5s these tables are keyed by, are identical in
+// the releases that followed: release 115 lists the same translation_md5_id for
+// BRAF, KRAS, TP53 and PIK3CA as release 75 does. Reading the newer scores for
+// the same peptides is what makes vibe-vep agree with grch37.rest.ensembl.org.
+const ensemblVariationReleaseGRCh37 = 115
+
+// getEnsemblVariationBaseURL returns the base URL for the Ensembl variation MySQL dump.
+// GRCh37's copy lives under the frozen grch37/ tree rather than beside GRCh38's.
 func getEnsemblVariationBaseURL(assembly string) string {
-	rel := EnsemblReleaseForAssembly(assembly)
-	switch strings.ToUpper(assembly) {
-	case "GRCH37":
-		return fmt.Sprintf("https://ftp.ensembl.org/pub/release-%d/mysql/homo_sapiens_variation_%d_37", rel, rel)
-	default:
-		return fmt.Sprintf("https://ftp.ensembl.org/pub/release-%d/mysql/homo_sapiens_variation_%d_38", rel, rel)
+	if strings.EqualFold(assembly, "GRCh37") {
+		rel := ensemblVariationReleaseGRCh37
+		return fmt.Sprintf("https://ftp.ensembl.org/pub/grch37/release-%d/mysql/homo_sapiens_variation_%d_37", rel, rel)
 	}
+	rel := EnsemblReleaseForAssembly(assembly)
+	return fmt.Sprintf("https://ftp.ensembl.org/pub/release-%d/mysql/homo_sapiens_variation_%d_38", rel, rel)
 }
 
 // getDbSnpURL returns the download URL for dbSNP VCF.
