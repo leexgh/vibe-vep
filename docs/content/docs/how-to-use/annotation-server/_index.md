@@ -92,7 +92,7 @@ Sizes are for GRCh37 and were measured, not estimated.
 | — | `annotation_version.txt` | genome-nexus-importer `data/<bundle>/export/` | 3 KB |
 | pfam | `pfamA.txt`, `ensembl_biomart_pfam.txt` | genome-nexus-importer | 0.8 + 13 MB |
 | ptm | `ptm.json.gz` | genome-nexus-importer `data/ptm/export/` | 18 MB |
-| cancer_hotspots | `hotspots_v2_and_3d.txt` | genome-nexus-importer `data/<bundle>/export/` | 1.4 MB |
+| cancer_hotspots | `hotspots_v2_v3_and_3d.txt`, saved as `hotspots_v2_and_3d.txt` | genome-nexus-importer `data/<bundle>/export/` | 1.4 MB |
 | signal | `mutations.json.gz` | genome-nexus-importer `data/signal/export/` | 33.6 MB |
 | oncokb | `cancerGeneList.tsv` | [OncoKB](https://www.oncokb.org/cancerGenes); a copy ships in this repo | 0.2 MB |
 | revue | `VUEs.json` | [reVUE-data](https://github.com/knowledgesystems/reVUE-data) | 0.4 MB |
@@ -100,7 +100,7 @@ Sizes are for GRCh37 and were measured, not estimated.
 | refseq | `ensembl_refseq_mrna.GRCh37.tsv.gz` | Ensembl | 0.2 MB |
 | clinvar | `clinvar.vcf.gz` | [ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/) NCBI FTP | 192 MB |
 | alphamissense | `AlphaMissense_hg19.tsv.gz` | [AlphaMissense](https://github.com/google-deepmind/alphamissense), CC BY 4.0 | 594 MB |
-| sift, polyphen | `translation_md5.txt.gz`, `protein_function_predictions.txt.gz` | Ensembl variation FTP, release matched to the GENCODE release | 4.1 GB |
+| sift, polyphen | `translation_md5.txt.gz`, `protein_function_predictions.txt.gz` | Ensembl variation FTP: `pub/grch37/release-115/` for GRCh37, otherwise the release matching GENCODE | 3.7 GB (GRCh37), 5.6 GB (GRCh38) |
 
 **Keep the downloaded files.** `vibe-vep prepare` builds its indexes from them,
 and it rebuilds whenever an index looks out of date. Deleting a raw file after

@@ -153,7 +153,8 @@ oncokb:
 annotations:
   alphamissense: true   # AlphaMissense pathogenicity scores (CC BY 4.0)
   clinvar: true         # ClinVar clinical significance
-  hotspots: /path/to/hotspots_v2_and_3d.txt  # Cancer Hotspots (path to TSV)
+  hotspots: /path/to/hotspots_v2_and_3d.txt  # Cancer Hotspots: downloaded by
+                        # default; set a path only to override that copy
   signal: true          # SIGNAL germline frequencies (GRCh37 only)
 ```
 
@@ -171,7 +172,8 @@ vibe-vep prepare   # builds SQLite index
 vibe-vep config set annotations.clinvar true
 vibe-vep download  # fetches ~182 MB clinvar.vcf.gz
 
-# Hotspots: point to TSV file
+# Hotspots: downloaded and enabled by default, nothing to configure.
+# Set a path only to annotate from your own copy instead:
 vibe-vep config set annotations.hotspots /path/to/hotspots_v2_and_3d.txt
 
 # SIGNAL (GRCh37 only): enable

@@ -36,9 +36,11 @@ Set `VIBE_VEP_DATA_DIR` to put the data somewhere other than `~/.vibe-vep`.
 `--skip-genome` omits the 805 MB genome reference, at the cost of hgvsg being
 reported where the query put the change rather than where HGVS requires it.
 
-Optional annotation sources — ClinVar, AlphaMissense, SIFT, PolyPhen-2,
-gnomAD, dbSNP, Mutation Assessor — are off by default because they are large.
-Turn one on and download again:
+Cancer hotspots are downloaded and annotated by default. The other optional
+sources — ClinVar, AlphaMissense, SIFT, PolyPhen-2, gnomAD, dbSNP, Mutation
+Assessor — are off, because of what they cost to fetch and store: SIFT and
+PolyPhen-2 share one 3.7 GB download on GRCh37 and build a 2.4 GB index. Turn
+one on and download again:
 
 ```bash
 vibe-vep config set annotations.clinvar true
