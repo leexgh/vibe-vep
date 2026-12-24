@@ -33,6 +33,44 @@ type GNAnnotation struct {
 	SignalAnnotation       *GNSignalAnnotation        `json:"signalAnnotation,omitempty"`
 	MyVariantInfo          *GNMyVariantInfoAnnotation `json:"my_variant_info,omitempty"`
 	Ptms                   *GNPtms                    `json:"ptms,omitempty"`
+
+	// MutationAssessor and NucleotideContext are what fields=mutation_assessor
+	// and fields=nucleotide_context add. genome-nexus wraps the second in a
+	// licence envelope and leaves the first bare, so this does too.
+	MutationAssessor  *GNMutationAssessor            `json:"mutation_assessor,omitempty"`
+	NucleotideContext *GNNucleotideContextAnnotation `json:"nucleotide_context,omitempty"`
+}
+
+// GNMutationAssessor is one Mutation Assessor prediction, in genome-nexus's
+// wire shape. Its predictions are keyed by protein -- a UniProt accession --
+// and the substitution, not by genomic coordinate.
+type GNMutationAssessor struct {
+	UniprotID                  string   `json:"uniprotId,omitempty"`
+	SV                         int      `json:"sv,omitempty"`
+	HGVSpShort                 string   `json:"hgvspShort,omitempty"`
+	FunctionalImpactScore      *float64 `json:"functionalImpactScore,omitempty"`
+	FunctionalImpactPrediction string   `json:"functionalImpactPrediction,omitempty"`
+	MSA                        string   `json:"msa,omitempty"`
+	MAV                        int      `json:"mav,omitempty"`
+}
+
+// GNNucleotideContext is the three bases centred on a substituted one, read
+// off the forward strand. The field names are Ensembl's, because genome-nexus
+// passes its sequence service's answer through and adds only hgvs.
+type GNNucleotideContext struct {
+	Query    string `json:"query,omitempty"`
+	Molecule string `json:"molecule,omitempty"`
+	ID       string `json:"id,omitempty"`
+	Seq      string `json:"seq,omitempty"`
+	HGVS     string `json:"hgvs,omitempty"`
+}
+
+// GNNucleotideContextAnnotation is the licence envelope genome-nexus wraps
+// the context in. License is a pointer so it writes as null rather than "",
+// which is what genome-nexus sends when it has no licence to name.
+type GNNucleotideContextAnnotation struct {
+	License    *string              `json:"license"`
+	Annotation *GNNucleotideContext `json:"annotation,omitempty"`
 }
 
 // GNMyVariantInfoAnnotation wraps the myvariant.info annotation in genome-nexus format.

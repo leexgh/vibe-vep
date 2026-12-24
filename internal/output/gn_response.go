@@ -96,11 +96,31 @@ type GNMarshalOptions struct {
 	// Nil leaves hgvsg naming the change where the query put it, which is
 	// right only when the query already put it 3'-most.
 	Genome GenomeSequence
+
+	// IncludeMutationAssessor and IncludeNucleotideContext say whether fields=
+	// asked for them. The handler looks each one up, because both need the
+	// annotated variant rather than the response being built.
+	IncludeMutationAssessor  bool
+	MutationAssessorData     *GNMutationAssessor
+	IncludeNucleotideContext bool
+	NucleotideContextData    *GNNucleotideContext
 }
 
 // MarshalGNAnnotation builds a GNAnnotation from a variant and its annotations,
 // then marshals it to JSON. This produces a genome-nexus compatible response.
 func MarshalGNAnnotation(input string, v *vcf.Variant, anns []*annotate.Annotation, assembly string, opts ...GNMarshalOptions) ([]byte, error) {
+	result, err := BuildGNAnnotation(input, v, anns, assembly, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(result)
+}
+
+// BuildGNAnnotation assembles the response genome-nexus would send, without
+// writing it out. The /annotation/summary endpoints report one member of it
+// on its own, and building the whole thing to take a part is what keeps the
+// summary they return identical to the one embedded in a full annotation.
+func BuildGNAnnotation(input string, v *vcf.Variant, anns []*annotate.Annotation, assembly string, opts ...GNMarshalOptions) (*GNAnnotation, error) {
 	// Order the annotations the way VEP orders transcript consequences,
 	// because the choice of canonical transcript reads back to it: where two
 	// candidates are equally severe, the first one listed wins. CDKN2A
@@ -335,7 +355,23 @@ func MarshalGNAnnotation(input string, v *vcf.Variant, anns []*annotate.Annotati
 		result.MyVariantInfo = opt.MyVariantInfoData
 	}
 
-	return json.Marshal(result)
+	// Mutation Assessor and nucleotide context, both pre-fetched by the
+	// handler for the same reason MyVariantInfo is.
+	if opt.IncludeMutationAssessor && opt.MutationAssessorData != nil {
+		result.MutationAssessor = opt.MutationAssessorData
+	}
+	if opt.IncludeNucleotideContext && opt.NucleotideContextData != nil {
+		// The handler reads the bases but cannot name the variant the way the
+		// response does: a genomic query arrives as coordinates and genome-nexus
+		// reports the HGVS it converted them to, so take it from the response.
+		nc := *opt.NucleotideContextData
+		if nc.HGVS == "" {
+			nc.HGVS = result.Variant
+		}
+		result.NucleotideContext = &GNNucleotideContextAnnotation{Annotation: &nc}
+	}
+
+	return &result, nil
 }
 
 // buildAnnotationSummary takes the variant's own coordinates separately from
