@@ -21,6 +21,7 @@ import (
 	"github.com/inodb/vibe-vep/internal/datasource/pfam"
 	"github.com/inodb/vibe-vep/internal/datasource/ptm"
 	"github.com/inodb/vibe-vep/internal/datasource/revue"
+	"github.com/inodb/vibe-vep/internal/datasource/signalmutation"
 	"github.com/inodb/vibe-vep/internal/datasource/uniprot"
 	"github.com/inodb/vibe-vep/internal/vcf"
 )
@@ -39,6 +40,11 @@ type assemblyContext struct {
 	// report. They cannot be derived from the GENCODE cache, so without it
 	// those endpoints answer from the cache and omit what it cannot supply.
 	ensemblTx *ensembltranscript.Store
+	// signalMut holds the SIGNAL mutation catalogue the /signal endpoints
+	// report. It is a different file from the SIGNAL frequencies the
+	// annotation path reads: only this one carries the per-tumour-type
+	// counts and the germline pathogenicity call.
+	signalMut *signalmutation.Store
 	// genomeRef holds the reference bases hgvsg is renormalised against.
 	// Nothing else needs them, and without it hgvsg names a change where the
 	// query put it rather than where HGVS requires.
@@ -141,6 +147,16 @@ func (s *Server) SetEnsemblTranscriptStore(assembly string, store *ensembltransc
 	defer s.mu.Unlock()
 	if ctx, ok := s.assemblies[strings.ToLower(assembly)]; ok {
 		ctx.ensemblTx = store
+	}
+}
+
+// SetSignalMutationStore records the SIGNAL mutation catalogue for an
+// assembly, which the /signal endpoints report.
+func (s *Server) SetSignalMutationStore(assembly string, store *signalmutation.Store) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ctx, ok := s.assemblies[strings.ToLower(assembly)]; ok {
+		ctx.signalMut = store
 	}
 }
 
@@ -414,6 +430,13 @@ func (s *Server) registerGenomeNexusRoutes(mux *http.ServeMux, prefix string) {
 
 	mux.HandleFunc("GET "+prefix+"/nucleotide_context/{variant...}", s.handleNucleotideContextGet)
 	mux.HandleFunc("POST "+prefix+"/nucleotide_context", s.handleNucleotideContextPost)
+
+	// SIGNAL. The catalogue is optional, and without it these answer
+	// empty rather than failing, which is what genome-nexus does when
+	// its own collection is not imported.
+	mux.HandleFunc("GET "+prefix+"/signal/mutation", s.handleSignalMutationGet)
+	mux.HandleFunc("POST "+prefix+"/signal/mutation", s.handleSignalMutationPost)
+	mux.HandleFunc("GET "+prefix+"/signal/mutation/hgvs/{variant...}", s.handleSignalMutationByHgvs)
 }
 
 // corsMiddleware adds CORS headers to allow cross-origin requests.

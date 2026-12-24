@@ -26,6 +26,7 @@ import (
 	"github.com/inodb/vibe-vep/internal/datasource/pfam"
 	"github.com/inodb/vibe-vep/internal/datasource/ptm"
 	"github.com/inodb/vibe-vep/internal/datasource/revue"
+	"github.com/inodb/vibe-vep/internal/datasource/signalmutation"
 	"github.com/inodb/vibe-vep/internal/datasource/uniprot"
 	"github.com/inodb/vibe-vep/internal/server"
 	"github.com/spf13/cobra"
@@ -186,6 +187,9 @@ func runServe(logger *zap.Logger, cfg runServeConfig) error {
 		// Load the Ensembl transcript records if the index was built.
 		if txStore := loadEnsemblTranscriptStore(logger, normalized); txStore != nil {
 			srv.SetEnsemblTranscriptStore(normalized, txStore)
+		}
+		if sigStore := loadSignalMutationStore(logger, normalized); sigStore != nil {
+			srv.SetSignalMutationStore(normalized, sigStore)
 		}
 
 		// Load Mutation Assessor predictions if the index was built.
@@ -611,6 +615,26 @@ func loadEnsemblTranscriptStore(logger *zap.Logger, assembly string) *ensembltra
 	}
 	logger.Info("loaded ensembl transcript records",
 		zap.String("path", path), zap.Int("transcripts", store.Count()))
+	return store
+}
+
+// loadSignalMutationStore opens the SIGNAL mutation catalogue, if one was
+// built. The source is optional -- it is in genome-nexus too -- so a missing
+// index is not an error; the /signal endpoints then answer empty.
+func loadSignalMutationStore(logger *zap.Logger, assembly string) *signalmutation.Store {
+	rawDir := RawDir(assembly)
+	if rawDir == "" {
+		return nil
+	}
+	path := filepath.Join(filepath.Dir(rawDir), SignalMutationDBName)
+	store, err := signalmutation.Open(path)
+	if err != nil {
+		logger.Debug("signal mutation catalogue not available, /signal answers empty",
+			zap.String("path", path), zap.Error(err))
+		return nil
+	}
+	logger.Info("loaded signal mutations",
+		zap.String("path", path), zap.Int("mutations", store.Count()))
 	return store
 }
 

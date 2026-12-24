@@ -417,6 +417,20 @@ func runDownload(logger *zap.Logger, assembly, outputDir string, gtfOnly, skipGe
 		}
 	}
 
+	// Download the SIGNAL mutation catalogue if enabled. This is not the
+	// frequencies table the annotation path reads: it carries the
+	// per-tumour-type counts and the germline calls the /signal endpoints
+	// report, which a frequency cannot supply.
+	if viper.GetBool("annotations.signal") {
+		fmt.Printf("\nDownloading SIGNAL mutation catalogue...\n")
+		sigFile := filepath.Join(rawDir, SignalMutationsFileName)
+		if sum, err := downloadFile(getSignalMutationsURL(), sigFile); err != nil {
+			logger.Warn("could not download SIGNAL mutations", zap.Error(err))
+		} else {
+			addChecksum(sigFile, sum)
+		}
+	}
+
 	// Download Mutation Assessor if enabled in config. It is 1.66 GB across
 	// four files, and is never unpacked -- the loader reads the gzip.
 	if viper.GetBool("annotations.mutation-assessor") {
@@ -738,6 +752,7 @@ const (
 	PfamAFileName              = "pfamA.txt"
 	PfamBiomartFileName        = "ensembl_biomart_pfam.txt"
 	PtmFileName                = "ptm.json.gz"
+	SignalMutationsFileName    = "signal_mutations.json.gz"
 	UniprotMappingFileName     = "enst_to_uniprot_mapping_id.txt"
 	CancerGeneListFileName     = "cancerGeneList.tsv"
 	RevueFileName              = "VUEs.json"
@@ -746,6 +761,7 @@ const (
 	EnsemblGeneXrefFileName    = "ensembl_gene_xref.txt"
 	EnsemblMiRNAFileName       = "ensembl_mature_mirna.txt"
 	EnsemblTranscriptDBName    = "ensembl_transcripts.sqlite"
+	SignalMutationDBName       = "signal_mutations.sqlite"
 	MutationAssessorDBName     = "mutation_assessor.sqlite"
 )
 
@@ -858,6 +874,13 @@ func RawDir(assembly string) string {
 // getPtmURL returns the download URL for PTM data.
 func getPtmURL() string {
 	return "https://raw.githubusercontent.com/genome-nexus/genome-nexus-importer/master/data/ptm/export/ptm.json.gz"
+}
+
+// getSignalMutationsURL returns the SIGNAL mutation catalogue, which is the
+// same file for both assemblies: it records a variant by the GRCh37
+// coordinates SIGNAL published, and genome-nexus serves it unchanged.
+func getSignalMutationsURL() string {
+	return "https://raw.githubusercontent.com/genome-nexus/genome-nexus-importer/master/data/signal/export/mutations.json.gz"
 }
 
 // getUniprotMappingURL returns the download URL for the UniProt transcript mapping.

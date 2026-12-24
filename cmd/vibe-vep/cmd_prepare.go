@@ -13,6 +13,7 @@ import (
 	"github.com/inodb/vibe-vep/internal/datasource/ensembltranscript"
 	"github.com/inodb/vibe-vep/internal/datasource/genomeref"
 	"github.com/inodb/vibe-vep/internal/datasource/mutationassessor"
+	"github.com/inodb/vibe-vep/internal/datasource/signalmutation"
 	"github.com/inodb/vibe-vep/internal/genomicindex"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -80,6 +81,11 @@ index so subsequent annotate/compare runs start instantly.`,
 				return err
 			}
 
+			// Build the SIGNAL mutation index, if its file was fetched.
+			if err := prepareSignalMutations(logger, cacheDir); err != nil {
+				return err
+			}
+
 			// Build the Mutation Assessor index, if its files were fetched.
 			if err := prepareMutationAssessor(logger, cacheDir); err != nil {
 				return err
@@ -119,6 +125,29 @@ func prepareEnsemblTranscripts(logger *zap.Logger, cacheDir string) error {
 		return fmt.Errorf("build Ensembl transcript index: %w", err)
 	}
 	logger.Info("built Ensembl transcript index", zap.Duration("elapsed", time.Since(start)))
+	return nil
+}
+
+// prepareSignalMutations builds the SIGNAL mutation catalogue index. The
+// source is optional, so a missing file is not an error: the /signal
+// endpoints then answer empty, as genome-nexus does without the collection.
+func prepareSignalMutations(logger *zap.Logger, cacheDir string) error {
+	source := filepath.Join(rawDirForCache(cacheDir), SignalMutationsFileName)
+	if _, err := os.Stat(source); err != nil {
+		logger.Info("SIGNAL mutation catalogue not downloaded, skipping",
+			zap.String("missing", source))
+		return nil
+	}
+
+	dbPath := filepath.Join(cacheDir, SignalMutationDBName)
+	logger.Info("building SIGNAL mutation index...")
+	start := time.Now()
+	if err := signalmutation.Build(source, dbPath, func(msg string, args ...any) {
+		logger.Info(fmt.Sprintf(msg, args...))
+	}); err != nil {
+		return fmt.Errorf("build SIGNAL mutation index: %w", err)
+	}
+	logger.Info("built SIGNAL mutation index", zap.Duration("elapsed", time.Since(start)))
 	return nil
 }
 
