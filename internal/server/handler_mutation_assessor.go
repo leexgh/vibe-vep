@@ -13,16 +13,10 @@ import (
 // a variant therefore means annotating it first, then asking what protein
 // change it makes.
 
-// gnMutationAssessor is one prediction, in genome-nexus's wire shape.
-type gnMutationAssessor struct {
-	UniprotID                  string   `json:"uniprotId,omitempty"`
-	SV                         int      `json:"sv,omitempty"`
-	HGVSpShort                 string   `json:"hgvspShort,omitempty"`
-	FunctionalImpactScore      *float64 `json:"functionalImpactScore,omitempty"`
-	FunctionalImpactPrediction string   `json:"functionalImpactPrediction,omitempty"`
-	MSA                        string   `json:"msa,omitempty"`
-	MAV                        int      `json:"mav,omitempty"`
-}
+// gnMutationAssessor is the wire shape, which lives in output because the
+// annotation response embeds it under fields=mutation_assessor as well as
+// serving it from its own endpoint.
+type gnMutationAssessor = output.GNMutationAssessor
 
 // handleMutationAssessorGet handles GET {prefix}/mutation_assessor/{variant}.
 func (s *Server) handleMutationAssessorGet(w http.ResponseWriter, r *http.Request) {

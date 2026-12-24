@@ -399,6 +399,21 @@ func (s *Server) registerGenomeNexusRoutes(mux *http.ServeMux, prefix string) {
 	}
 	mux.HandleFunc("POST "+prefix+"/cancer_hotspots/genomic", s.handleHotspotsByGenomicPost)
 	mux.HandleFunc("GET "+prefix+"/ensembl/xrefs", emptyArray)
+
+	// /hgvs is the deprecated spelling of /annotation. Its GET takes a
+	// comma-separated list and answers with an array, which is the one way
+	// it differs from the route that replaced it.
+	mux.HandleFunc("GET "+prefix+"/hgvs/{variants...}", s.handleGNHGVSListGet)
+	mux.HandleFunc("POST "+prefix+"/hgvs", s.handleGNHGVSPost)
+
+	// The summary alone. Registered before the catch-all above would see
+	// it -- Go's mux prefers the pattern with the literal segment, so
+	// /annotation/summary/X does not fall through to /annotation/{variant}.
+	mux.HandleFunc("GET "+prefix+"/annotation/summary/{variant...}", s.handleGNSummaryGet)
+	mux.HandleFunc("POST "+prefix+"/annotation/summary", s.handleGNSummaryPost)
+
+	mux.HandleFunc("GET "+prefix+"/nucleotide_context/{variant...}", s.handleNucleotideContextGet)
+	mux.HandleFunc("POST "+prefix+"/nucleotide_context", s.handleNucleotideContextPost)
 }
 
 // corsMiddleware adds CORS headers to allow cross-origin requests.

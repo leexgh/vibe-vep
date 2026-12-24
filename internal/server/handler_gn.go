@@ -42,7 +42,7 @@ func (s *Server) handleGNGenomicGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	opts := s.parseGNMarshalOptions(r)
-	s.enrichMyVariantInfo(&opts, v, ctx.assembly, anns)
+	s.enrichFields(&opts, ctx, v, anns)
 	data, err := output.MarshalGNAnnotation(inputLabel, v, anns, ctx.assembly, opts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "marshal error: "+err.Error())
@@ -86,7 +86,7 @@ func (s *Server) handleGNGenomicPost(w http.ResponseWriter, r *http.Request) {
 		}
 
 		opts := baseOpts
-		s.enrichMyVariantInfo(&opts, v, ctx.assembly, anns)
+		s.enrichFields(&opts, ctx, v, anns)
 		data, err := output.MarshalGNAnnotation(inputLabel, v, anns, ctx.assembly, opts)
 		if err != nil {
 			results = append(results, gnErrorEntry(inputLabel, ctx.assembly, "marshal error: "+err.Error()))
@@ -131,7 +131,7 @@ func (s *Server) handleGNHGVSGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	opts := s.parseGNMarshalOptions(r)
-	s.enrichMyVariantInfo(&opts, v, ctx.assembly, anns)
+	s.enrichFields(&opts, ctx, v, anns)
 	data, err := output.MarshalGNAnnotation(notation, v, anns, ctx.assembly, opts)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "marshal error: "+err.Error())
@@ -179,7 +179,7 @@ func (s *Server) handleGNHGVSPost(w http.ResponseWriter, r *http.Request) {
 			}
 
 			opts := baseOpts
-			s.enrichMyVariantInfo(&opts, v, ctx.assembly, anns)
+			s.enrichFields(&opts, ctx, v, anns)
 			data, err := output.MarshalGNAnnotation(notation, v, anns, ctx.assembly, opts)
 			if err != nil {
 				results = append(results, gnErrorEntry(notation, ctx.assembly, "marshal error: "+err.Error()))
@@ -191,6 +191,22 @@ func (s *Server) handleGNHGVSPost(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	writeJSONArray(w, results)
+}
+
+// enrichFields fills in everything fields= asked for that has to be looked
+// up per variant rather than derived from the annotations already in hand.
+func (s *Server) enrichFields(opts *output.GNMarshalOptions, ctx *assemblyContext, v *vcf.Variant, anns []*annotate.Annotation) {
+	s.enrichMyVariantInfo(opts, v, ctx.assembly, anns)
+	if opts.IncludeMutationAssessor {
+		if ma, ok := s.mutationAssessorFor(ctx, v); ok {
+			opts.MutationAssessorData = &ma
+		}
+	}
+	if opts.IncludeNucleotideContext {
+		if nc, ok := nucleotideContextFor(ctx.genomeRef, ctx.assembly, v, ""); ok {
+			opts.NucleotideContextData = &nc
+		}
+	}
 }
 
 // enrichMyVariantInfo populates opts.MyVariantInfoData from local annotation extras
@@ -346,6 +362,8 @@ func (s *Server) parseGNMarshalOptions(r *http.Request) output.GNMarshalOptions 
 		IncludeHotspots:          strings.Contains(fields, "hotspots"),
 		IncludeSignal:            strings.Contains(fields, "signal"),
 		IncludeMyVariantInfo:     strings.Contains(fields, "my_variant_info"),
+		IncludeMutationAssessor:  strings.Contains(fields, "mutation_assessor"),
+		IncludeNucleotideContext: strings.Contains(fields, "nucleotide_context"),
 		OverrideTranscripts:      s.OverrideTranscripts(source),
 		CancerGenes:              cancer,
 		CuratedGenes:             curated,
