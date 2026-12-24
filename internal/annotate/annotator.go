@@ -168,7 +168,7 @@ func (a *Annotator) Annotate(v *vcf.Variant) ([]*Annotation, error) {
 			ProteinEnd:         result.ProteinEnd,
 			SpanCrossesCDSEdge: result.SpanCrossesCDSEdge,
 			ProteinLength:      t.ProteinLength,
-			PeptideMD5:         peptideMD5(t.CDSSequence),
+			PeptideMD5:         peptideMD5(t.CDSSequence, t.CDSStartOffset == 0),
 		}
 
 		annotations = append(annotations, ann)
@@ -259,7 +259,17 @@ type AnnotationWriter interface {
 // peptideMD5 returns the lowercase hex MD5 of the protein sequence
 // translated from the given CDS DNA sequence. Returns "" if the CDS
 // is too short to translate.
-func peptideMD5(cds string) string {
+// peptideMD5 returns the MD5 of the transcript's protein, which is the key
+// Ensembl stores its SIFT and PolyPhen matrices under.
+//
+// hasInitiator says the CDS starts at a real initiator codon rather than
+// part-way through the protein. When it does, residue 1 is M whatever the
+// codon spells: MYC and WT1 both initiate at CUG, and Ensembl still writes M.
+// Translating that L gives a peptide one residue different, whose MD5 is a
+// different key -- and, because Ensembl has stored such peptides too, one that
+// finds a matrix and answers with the wrong protein's scores rather than
+// nothing at all.
+func peptideMD5(cds string, hasInitiator bool) string {
 	if len(cds) < 3 {
 		return ""
 	}
@@ -270,6 +280,9 @@ func peptideMD5(cds string) string {
 		aa := TranslateCodon(cds[i : i+3])
 		if aa == '*' {
 			break
+		}
+		if n == 0 && hasInitiator {
+			aa = 'M'
 		}
 		if n < len(buf) {
 			buf[n] = aa
