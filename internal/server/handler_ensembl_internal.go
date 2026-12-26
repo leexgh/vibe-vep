@@ -124,7 +124,10 @@ func (s *Server) handlePfamDomainPost(w http.ResponseWriter, r *http.Request) {
 
 	var accessions []string
 	if err := json.NewDecoder(r.Body).Decode(&accessions); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		writeDecodeError(w, err)
+		return
+	}
+	if tooManyItems(w, len(accessions)) {
 		return
 	}
 
@@ -346,7 +349,11 @@ func (s *Server) handleEnsemblTranscriptPost(w http.ResponseWriter, r *http.Requ
 		ProteinIDs    []string `json:"proteinIds"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&filter); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		writeDecodeError(w, err)
+		return
+	}
+	if tooManyItems(w, max(len(filter.TranscriptIDs), len(filter.GeneIDs),
+		len(filter.HugoSymbols), len(filter.ProteinIDs))) {
 		return
 	}
 
@@ -551,7 +558,10 @@ func (s *Server) handlePtmExperimentalPost(w http.ResponseWriter, r *http.Reques
 		EnsemblTranscriptId  string   `json:"ensemblTranscriptId"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		writeDecodeError(w, err)
+		return
+	}
+	if tooManyItems(w, len(body.EnsemblTranscriptIds)) {
 		return
 	}
 
@@ -602,7 +612,10 @@ func stripTxVersion(id string) string {
 func decodeStringList(w http.ResponseWriter, r *http.Request) ([]string, bool) {
 	var ids []string
 	if err := json.NewDecoder(r.Body).Decode(&ids); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		writeDecodeError(w, err)
+		return nil, false
+	}
+	if tooManyItems(w, len(ids)) {
 		return nil, false
 	}
 	return ids, true

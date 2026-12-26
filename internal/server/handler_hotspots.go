@@ -314,7 +314,10 @@ func (s *Server) handleHotspotsByGenomicPost(w http.ResponseWriter, r *http.Requ
 	}
 	var locations []input.GenomicLocation
 	if err := json.NewDecoder(r.Body).Decode(&locations); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		writeDecodeError(w, err)
+		return
+	}
+	if tooManyItems(w, len(locations)) {
 		return
 	}
 
@@ -344,7 +347,10 @@ func (s *Server) handleHotspotsByProteinLocationsPost(w http.ResponseWriter, r *
 	}
 	var locations []proteinLocation
 	if err := json.NewDecoder(r.Body).Decode(&locations); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		writeDecodeError(w, err)
+		return
+	}
+	if tooManyItems(w, len(locations)) {
 		return
 	}
 

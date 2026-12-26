@@ -44,7 +44,10 @@ func (s *Server) handleSignalMutationPost(w http.ResponseWriter, r *http.Request
 	}
 	var filter signalMutationFilter
 	if err := json.NewDecoder(r.Body).Decode(&filter); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		writeDecodeError(w, err)
+		return
+	}
+	if tooManyItems(w, len(filter.HugoSymbols)) {
 		return
 	}
 	var docs []json.RawMessage

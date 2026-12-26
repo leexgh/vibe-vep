@@ -64,7 +64,10 @@ func (s *Server) handleGNGenomicPost(w http.ResponseWriter, r *http.Request) {
 
 	var locations []input.GenomicLocation
 	if err := json.NewDecoder(r.Body).Decode(&locations); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		writeDecodeError(w, err)
+		return
+	}
+	if tooManyItems(w, len(locations)) {
 		return
 	}
 	if len(locations) == 0 {
@@ -153,7 +156,10 @@ func (s *Server) handleGNHGVSPost(w http.ResponseWriter, r *http.Request) {
 
 	var notations []string
 	if err := json.NewDecoder(r.Body).Decode(&notations); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		writeDecodeError(w, err)
+		return
+	}
+	if tooManyItems(w, len(notations)) {
 		return
 	}
 	if len(notations) == 0 {
