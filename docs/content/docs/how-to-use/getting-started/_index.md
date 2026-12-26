@@ -140,6 +140,24 @@ vibe-vep annotate vcf --pick input.vcf
 vibe-vep convert vcf2maf input.vcf -o output.maf
 ```
 
+## Serving the Genome Nexus API
+
+`vibe-vep serve` answers the Genome Nexus API, so an existing Genome Nexus
+client can be pointed at it by base URL alone:
+
+```bash
+vibe-vep download --assembly GRCh37
+vibe-vep prepare  --assembly GRCh37
+vibe-vep serve    --assembly GRCh37 --port 38080
+
+curl "http://localhost:38080/annotation/genomic/7,140453136,140453136,A,T?isoformOverrideSource=mskcc"
+```
+
+See [Annotation Server](../annotation-server/) for the full path: what each
+reference source costs, how to repoint the annotation pipeline or cBioPortal,
+which of the 47 Genome Nexus endpoints are served, and what the responses
+look like.
+
 ## Configuration
 
 vibe-vep reads configuration from `~/.vibe-vep.yaml` (or `--config` flag). Environment variables with `VIBE_VEP_` prefix also work (e.g. `VIBE_VEP_ONCOKB_CANCER_GENE_LIST`).

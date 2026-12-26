@@ -21,7 +21,7 @@ this table is opt-in, because of what it costs to fetch and store.
 | **AlphaMissense** | Genomic (chr:pos:ref:alt) | GRCh38 | ~643 MB | Missense pathogenicity scores from [AlphaMissense](https://github.com/google-deepmind/alphamissense) (Cheng et al., Science 2023). CC BY 4.0 |
 | **ClinVar** | Genomic (chr:pos:ref:alt) | GRCh38 | ~182 MB | Clinical significance from [ClinVar](https://www.ncbi.nlm.nih.gov/clinvar/) (4.1M variants) |
 | **Cancer Hotspots** *(default)* | Protein position (transcript + AA pos) | Any | ~1.4 MB | Recurrent mutation hotspots from [cancerhotspots.org](https://www.cancerhotspots.org/), v2 and v3 |
-| **SIGNAL** | Genomic (chr:pos:ref:alt) | GRCh37 only | ~32 MB | Germline mutation frequencies from [SIGNAL](https://signal.mutationalsignatures.com/) |
+| **SIGNAL** | Genomic (chr:pos:ref:alt) | GRCh37 only | ~32 MB + 34 MB | Germline mutation frequencies from [SIGNAL](https://signal.mutationalsignatures.com/), plus the mutation catalogue the `/signal/mutation` endpoints serve |
 | **SIFT** | Protein (peptide MD5) | Any | 3.7-5.6 GB (shared) | SIFT missense prediction scores via [Ensembl](https://ftp.ensembl.org/pub/) variation database |
 | **PolyPhen-2** | Protein (peptide MD5) | Any | 3.7-5.6 GB (shared) | PolyPhen-2 HumVar missense prediction scores via [Ensembl](https://ftp.ensembl.org/pub/) variation database |
 | **dbSNP** | Genomic (chr:pos:ref:alt) | GRCh38 | ~17 GB | RS identifiers from [dbSNP](https://www.ncbi.nlm.nih.gov/snp/) |
@@ -105,6 +105,8 @@ vibe-vep config set annotations.hotspots /path/to/hotspots_v2_and_3d.txt
 
 # SIGNAL (GRCh37 only): enable
 vibe-vep config set annotations.signal true
+vibe-vep download  # fetches the frequencies table and the mutation catalogue
+vibe-vep prepare   # builds signal_mutations.sqlite (155 MB)
 
 # SIFT + PolyPhen-2 (via Ensembl): download + enable
 vibe-vep config set annotations.sift true
