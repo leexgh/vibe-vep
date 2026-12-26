@@ -117,7 +117,15 @@ Endpoints:
 
 	cmd.Flags().StringVar(&assembly, "assembly", "GRCh38", "Comma-separated assemblies to load (e.g. GRCh38,GRCh37)")
 	cmd.Flags().IntVar(&port, "port", 8080, "Port to listen on")
-	cmd.Flags().StringVar(&host, "host", "0.0.0.0", "Host to bind to")
+	// Loopback by default. The server has no authentication in front of
+	// it, and every annotation source it holds is readable by anyone who
+	// can reach the port, so a default of 0.0.0.0 publishes the whole
+	// thing to the internet on any box with a public interface -- at the
+	// moment someone runs it to try it out, which is the worst time to
+	// find out. Pass --host 0.0.0.0 to serve a network. The container
+	// images do exactly that: inside a namespace the published port is
+	// the operator's choice, not the binary's.
+	cmd.Flags().StringVar(&host, "host", "127.0.0.1", "Host to bind to (0.0.0.0 to serve a network)")
 	cmd.Flags().DurationVar(&readTimeout, "read-timeout", 30*time.Second, "HTTP read timeout")
 	cmd.Flags().DurationVar(&writeTimeout, "write-timeout", 60*time.Second, "HTTP write timeout")
 	addCacheFlags(cmd)

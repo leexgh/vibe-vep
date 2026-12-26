@@ -46,4 +46,7 @@ COPY --from=builder /vibe-vep /usr/local/bin/vibe-vep
 ENV VIBE_VEP_DATA_DIR=/data
 EXPOSE 8080
 ENTRYPOINT ["vibe-vep"]
-CMD ["serve", "--assembly=GRCh37,GRCh38", "--port=8080"]
+# --host=0.0.0.0 because the binary binds loopback by default: inside a
+# container that would make the published port unreachable. The network
+# namespace is the boundary here, and -p decides what is exposed.
+CMD ["serve", "--assembly=GRCh37,GRCh38", "--port=8080", "--host=0.0.0.0"]
