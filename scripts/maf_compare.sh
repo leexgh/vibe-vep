@@ -14,13 +14,16 @@
 #   VIBE_BASE      vibe-vep base URL                (default http://127.0.0.1:38081)
 #   CHUNKS         parallel pipeline chunks         (default 2)
 #   JVM_HEAP       heap cap per chunk               (default 2g)
-#   OUT_DIR        where outputs are written        (default /home/xiang/data)
+#   MAF_DIR        where the cohort and reference live, and where outputs are
+#                  written                          (default: current directory)
+#   OUT_DIR        override the output directory alone
 set -euo pipefail
 
 TAG=${1:?usage: maf_compare.sh <tag> [input.maf] [reference.maf]}
-INPUT=${2:-/home/xiang/data/mskimpact-50k.txt}
-REFERENCE=${3:-/home/xiang/data/output_vibe_vep_v60.txt}
-OUT_DIR=${OUT_DIR:-/home/xiang/data}
+MAF_DIR=${MAF_DIR:-$PWD}
+INPUT=${2:-$MAF_DIR/mskimpact-50k.txt}
+REFERENCE=${3:-$MAF_DIR/output_vibe_vep_v60.txt}
+OUT_DIR=${OUT_DIR:-$MAF_DIR}
 VIBE_BASE=${VIBE_BASE:-http://127.0.0.1:38081}
 # Two chunks of a capped heap, because this box has 7 GB and is shared: four
 # uncapped JVMs plus vibe-vep is enough to get one of them OOM-killed, which

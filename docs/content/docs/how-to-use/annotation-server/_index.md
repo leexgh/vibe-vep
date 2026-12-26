@@ -144,6 +144,15 @@ Measured on the GRCh37 build above, with SIFT/PolyPhen loaded:
 | **Memory** | 2.85 GB resident, 7.6 GB virtual. The indexes are memory-mapped, so most of that is page cache the kernel can reclaim; the transcript cache is the part that is really on the heap. |
 | **Network** | None at request time, except the `my_variant_info` and `oncokb` fields. `download` is the only command that needs the internet. |
 
+**`serve` binds `0.0.0.0` by default**, so on a machine with a public
+interface the API is reachable from the internet the moment it starts. There
+is no authentication in front of it. Unless you mean to expose it, bind the
+loopback address and put a reverse proxy in front if you need more:
+
+```bash
+vibe-vep serve --assembly GRCh37 --host 127.0.0.1 --port 38080
+```
+
 A server with a single assembly answers at the root, the way a Genome Nexus
 deployment does:
 
