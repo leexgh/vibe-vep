@@ -44,6 +44,16 @@ RUN apt-get update && \
 COPY --from=builder /vibe-vep /usr/local/bin/vibe-vep
 
 ENV VIBE_VEP_DATA_DIR=/data
+
+# Serve as a non-root user, so a flaw in a public-facing process does not
+# start as uid 0. /data is mounted at run time rather than baked in, so the
+# directory on the host has to be readable by this uid -- it is fixed at
+# 65532 for exactly that reason, and `chown -R 65532 <datadir>` is the fix
+# if the server reports it cannot open its indexes.
+RUN useradd --system --uid 65532 --no-create-home vibe && \
+    mkdir -p /data && chown vibe:vibe /data
+USER 65532:65532
+
 EXPOSE 8080
 ENTRYPOINT ["vibe-vep"]
 # --host=0.0.0.0 because the binary binds loopback by default: inside a

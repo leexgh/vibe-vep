@@ -50,6 +50,14 @@ COPY data/ /data/
 COPY cancerGeneList.tsv /data/
 
 ENV VIBE_VEP_DATA_DIR=/data
+
+# Serve as a non-root user. This image never writes: the indexes are baked in
+# above and the server only reads them, so there is nothing root is needed
+# for, and a flaw in a public-facing process should not start as uid 0.
+RUN useradd --system --uid 65532 --no-create-home vibe && \
+    chown -R vibe:vibe /data
+USER 65532:65532
+
 EXPOSE 8080
 ENTRYPOINT ["vibe-vep"]
 # --host=0.0.0.0 because the binary binds loopback by default: inside a

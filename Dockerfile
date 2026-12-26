@@ -29,6 +29,10 @@ RUN apt-get update && \
 COPY --from=builder /vibe-vep /usr/local/bin/vibe-vep
 
 # Default data directory.
+# This image is the CLI, not the server: download and prepare write the
+# indexes into /data, which is a mount from the host. Forcing a non-root user
+# here would break writing to a directory the host owns, and nothing in this
+# image listens on a network. The two serving images do run as non-root.
 VOLUME /data
 WORKDIR /data
 
