@@ -357,7 +357,7 @@ func (s *Server) Handler() http.Handler {
 		s.registerGenomeNexusRoutes(mux, "")
 	}
 
-	return corsMiddleware(mux)
+	return gzipMiddleware(corsMiddleware(limitRequestBody(mux)))
 }
 
 // registerGenomeNexusRoutes registers the genome-nexus API under a path
